@@ -80,6 +80,9 @@ class SettingsActivity : Activity() {
             if (prefs.spotifyClientId.isBlank()) say("Paste the client ID first.") else Spotify.signIn(this)
         }
 
+        heading("Steps for Health", 22)
+        steps()
+
         heading("Listening", 22)
         label("Its name")
         field(prefs.wakeName) { prefs.wakeName = it }
@@ -107,6 +110,41 @@ class SettingsActivity : Activity() {
 
         space(24)
         button("Done", primary = true) { saveFields(); prefs.key = key.text.toString().trim(); finish() }
+    }
+
+    // Steps go to the Health app. Three steps of its own: Health's key, Health Connect, then
+    // the permission. Whether it's granted needs a blocking call, so that row fills in after.
+    private fun steps() {
+        step("Health key", prefs.healthKey.isNotBlank(), "Open health.thewishingstream.com in Chrome on this phone, then Settings → “Send key to the Drive app”.")
+        if (!Steps.available(this)) {
+            step("Health Connect", false, "Android's store for steps. Install or update it from the Play Store.") {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.healthdata")))
+            }
+            return
+        }
+        val holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(holder)
+        Thread {
+            val granted = Steps.granted(this)
+            val bg = Steps.canReadInBackground(this)
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                val keep = col; col = holder
+                val all = Steps.wanted(this).all { it in granted }
+                step("Allow steps", all, if (bg) "Reads your daily step totals, in the background too, every few hours." else "Reads your daily step totals when this app is opened.") {
+                    @Suppress("DEPRECATION") startActivityForResult(Steps.askIntent(this), 7)
+                }
+                val sent = prefs.stepsSentAt
+                label(if (sent == 0L) "Not sent yet" else "Last sent " + android.text.format.DateUtils.getRelativeTimeSpanString(sent))
+                button("Send steps now") {
+                    Thread {
+                        val msg = runCatching { kotlinx.coroutines.runBlocking { Steps.sync(this@SettingsActivity) } }.fold({ "Sent $it days of steps to Health" }, { it.message ?: "Steps didn't send" })
+                        runOnUiThread { say(msg); build() }
+                    }.start()
+                }
+                col = keep
+            }
+        }.start()
     }
 
     // ---------- Pieces ----------

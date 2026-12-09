@@ -15,6 +15,8 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
@@ -84,6 +86,8 @@ class DriveService : Service() {
     private val recentLevels = ArrayDeque<Double>()
     private var noise = 0.0
     private var peak = 0.0   // the last time something was said to it
+    private var effectsLogged = false
+    private var lateDip: AudioFocusRequest? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -206,6 +210,22 @@ class DriveService : Service() {
             AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size)
         } catch (e: SecurityException) { Chime.problem(); running = false; return null }
         if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); Chime.problem(); Thread.sleep(2000); return null }
+        // 8 Dec 2026 (Stewart: "it doesn't seem to hear when music is on").
+        // 1. The phone's own echo cancelling and noise suppression, where it
+        //    has them, take some of the music out of what the mic hears. How
+        //    much depends on the phone, and on whether the music comes out of
+        //    the phone or the car's speakers.
+        val aec = runCatching { if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true } else null }.getOrNull()
+        val ns = runCatching { if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(rec.audioSessionId)?.apply { enabled = true } else null }.getOrNull()
+        if (!effectsLogged) { effectsLogged = true; Api.log(prefs.key, JSONObject().put("event", "mic-effects").put("aec", aec != null).put("ns", ns != null)) }
+        // 2. Tapped with music on: the music dips while he talks, so his words
+        //    are clear and the end of what he says can be heard. It comes back
+        //    as soon as the listen ends.
+        val musicOn = audio.isMusicActive
+        val dip = if (tapped && musicOn) AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build()
+            .also { audio.requestAudioFocus(it) } else null
+        var dipped = dip != null
         val lead = ArrayDeque<ShortArray>()   // a moment before he started, so the first word isn't clipped
         val kept = ArrayList<ShortArray>()
         val began = System.currentTimeMillis()
@@ -229,6 +249,16 @@ class DriveService : Service() {
                 val loud = recentLevels.size >= 4 && level > max(noise * 2, 0.006)
                 Live.level = ((level - noise) / 0.04).coerceIn(0.0, 1.0).toFloat()
                 if (loud) { lastLoud = now; if (!spoke) { spoke = true; kept.addAll(lead); lead.clear() } }
+                // 3. Hands-free over music: once he starts saying something
+                //    clearly louder than the music, dip it for the rest of the
+                //    listen. Only a strong jump counts, so the song's own
+                //    loud bits don't keep dipping it.
+                if (handsFree && musicOn && !dipped && recentLevels.size >= 8 && level > max(noise * 4, 0.02)) {
+                    dipped = true
+                    lateDip = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build()
+                        .also { audio.requestAudioFocus(it) }
+                }
                 if (spoke) kept.add(buf) else { lead.addLast(buf); while (lead.size > 16) lead.removeFirst() }
 
                 if (switchToTapped) {
@@ -249,6 +279,9 @@ class DriveService : Service() {
             // He tapped but nothing counted as speech: report the levels, for tuning.
             if (tapped && !spoke && running) Api.log(prefs.key, JSONObject().put("event", "unheard").put("noise", floor).put("peak", peak))
             runCatching { rec.stop() }; rec.release()
+            runCatching { aec?.release() }; runCatching { ns?.release() }
+            dip?.let { audio.abandonAudioFocusRequest(it) }
+            lateDip?.let { audio.abandonAudioFocusRequest(it) }; lateDip = null
             Live.level = 0f
         }
         return if (restart) record(true) else null
@@ -308,6 +341,9 @@ class DriveService : Service() {
             for (i in 0 until actions.length()) act(actions.getJSONObject(i))
         }
 
+        // "Jarvis, stop listening" (9 Dec 2026): the mic goes off completely,
+        // as if he'd tapped Stop in the notification. The notes are written up.
+        if (r.optBoolean("stop")) { addressedAt = 0; shutDown(); return }
         if (r.optBoolean("end")) { addressedAt = 0; Live.set(State.IDLE); finishSession() }
     }
 

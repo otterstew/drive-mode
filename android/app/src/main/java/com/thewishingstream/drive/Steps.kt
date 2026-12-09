@@ -1,0 +1,123 @@
+package com.thewishingstream.drive
+
+import android.content.Context
+import android.content.Intent
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
+import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.LocalDate
+import java.time.Period
+import java.util.concurrent.TimeUnit
+
+// Steps for the Health app (health.thewishingstream.com). Android keeps the
+// phone's step count in Health Connect, which only an installed app can read:
+// there is no web API for it. So this app, already on the phone, reads the
+// last week's daily totals and sends them to the health function, which keeps
+// one row a day. Nothing else is read: steps only, and only the totals.
+//
+// It sends when the app is opened, from Settings ("Send steps now"), and every
+// few hours in the background where Android allows background reads.
+object Steps {
+    private const val HEALTH = "https://uftlxeahciewiitclkbu.functions.supabase.co/health/steps"
+    private const val DAYS = 7L
+    val READ = HealthPermission.getReadPermission(StepsRecord::class)
+    const val BACKGROUND = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+
+    fun available(ctx: Context) = HealthConnectClient.getSdkStatus(ctx) == HealthConnectClient.SDK_AVAILABLE
+    private fun client(ctx: Context) = HealthConnectClient.getOrCreate(ctx)
+
+    fun canReadInBackground(ctx: Context) = available(ctx) &&
+        client(ctx).features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+
+    /** The permissions to ask for: steps, and background reading where the phone has it. */
+    fun wanted(ctx: Context) = if (canReadInBackground(ctx)) setOf(READ, BACKGROUND) else setOf(READ)
+
+    /** Blocking: call off the main thread. */
+    fun granted(ctx: Context): Set<String> = if (!available(ctx)) emptySet() else
+        runCatching { runBlocking { client(ctx).permissionController.getGrantedPermissions() } }.getOrDefault(emptySet())
+
+    /** The system screen that asks for the permissions (Activity here is a plain Activity, so no result contract). */
+    fun askIntent(ctx: Context): Intent = PermissionController.createRequestPermissionResultContract().createIntent(ctx, wanted(ctx))
+
+    /** The last week's daily step totals, oldest first. */
+    suspend fun read(ctx: Context): JSONArray {
+        val today = LocalDate.now()
+        val start = today.minusDays(DAYS - 1).atStartOfDay()
+        val rows = client(ctx).aggregateGroupByPeriod(
+            AggregateGroupByPeriodRequest(
+                metrics = setOf(StepsRecord.COUNT_TOTAL),
+                timeRangeFilter = TimeRangeFilter.between(start, today.plusDays(1).atStartOfDay()),
+                timeRangeSlicer = Period.ofDays(1),
+            )
+        )
+        val out = JSONArray()
+        for (r in rows) {
+            val steps = r.result[StepsRecord.COUNT_TOTAL] ?: continue
+            out.put(JSONObject().put("date", r.startTime.toLocalDate().toString()).put("steps", steps))
+        }
+        return out
+    }
+
+    /** Read and send. Returns how many days went, or throws with a message worth showing. */
+    suspend fun sync(ctx: Context): Int {
+        val prefs = Prefs(ctx)
+        if (prefs.healthKey.isBlank()) throw Exception("Open Health's Settings on this phone and tap “Send key to the Drive app”.")
+        if (!available(ctx)) throw Exception("Health Connect isn't on this phone.")
+        if (READ !in client(ctx).permissionController.getGrantedPermissions()) throw Exception("Allow steps first.")
+        val days = read(ctx)
+        post(prefs.healthKey, JSONObject().put("days", days).put("source", "health-connect"))
+        prefs.stepsSentAt = System.currentTimeMillis()
+        return days.length()
+    }
+
+    private fun post(key: String, body: JSONObject) {
+        val c = URL(HEALTH).openConnection() as HttpURLConnection
+        c.connectTimeout = 10000; c.readTimeout = 20000
+        c.requestMethod = "POST"; c.doOutput = true
+        c.setRequestProperty("x-health-key", key)
+        c.setRequestProperty("Content-Type", "application/json")
+        c.outputStream.use { it.write(body.toString().toByteArray()) }
+        val code = c.responseCode
+        if (code == 401) throw Exception("Health didn't accept the key. Send it again from Health's Settings.")
+        if (code >= 400) throw Exception("Health answered $code.")
+    }
+
+    /** Every 3 hours while the phone has a connection. Only does anything once steps are allowed. */
+    fun schedule(ctx: Context) {
+        val work = PeriodicWorkRequestBuilder<Worker>(3, TimeUnit.HOURS)
+            .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("health-steps", ExistingPeriodicWorkPolicy.KEEP, work)
+    }
+
+    class Worker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+        override suspend fun doWork(): Result {
+            val ctx = applicationContext
+            if (Prefs(ctx).healthKey.isBlank() || !available(ctx)) return Result.success()
+            val granted = client(ctx).permissionController.getGrantedPermissions()
+            if (READ !in granted || BACKGROUND !in granted) return Result.success() // sent when the app is opened instead
+            return runCatching { sync(ctx) }.fold({ Result.success() }, { Result.retry() })
+        }
+    }
+
+    /** Fire and forget, for when the app comes to the front. Quiet: Settings shows when it last went. */
+    fun syncSoon(ctx: Context) {
+        val prefs = Prefs(ctx)
+        if (prefs.healthKey.isBlank() || System.currentTimeMillis() - prefs.stepsSentAt < 30 * 60 * 1000) return
+        Thread { runCatching { runBlocking { sync(ctx.applicationContext) } } }.start()
+    }
+}
