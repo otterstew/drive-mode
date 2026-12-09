@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en-GB" data-hue="ochre">
+<html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -8,123 +8,128 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="theme-color" content="#EDEBE7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#24221F" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eef0f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f111a" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/light/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css">
 <style>
-/*OTTER*/
+/*WAVE*/
 
-/* ── Drive mode ── */
+/* ── Drive mode, in Wave (9 Dec 2026) ── */
 html,body{height:100%}
 body{display:flex; flex-direction:column; min-height:100dvh}
 [hidden]{display:none !important}
-.d-main{flex:1; display:flex; flex-direction:column; padding:var(--s5) var(--s4) var(--s4); max-width:720px; width:100%; margin:0 auto}
-.d-state{margin:var(--s2) 0 var(--s5)}
-.d-heard{font-size:var(--t-md); color:var(--ink-3); min-height:1.5em; margin-bottom:var(--s3)}
-.d-said{font-size:var(--t-xl); line-height:1.35; color:var(--ink); max-width:34ch}
+em{font-style:normal; color:var(--accent-text)}
+.d-main{flex:1; display:flex; flex-direction:column; padding:var(--s4) var(--s4) max(var(--s4), env(safe-area-inset-bottom)); max-width:720px; width:100%; margin:0 auto; box-sizing:border-box}
+.d-dateline{margin:0}
+.d-state{margin:var(--s2) 0 var(--s4)}
+.d-heard{font-size:var(--t-md); color:var(--ink-3); min-height:1.5em; margin:0 0 var(--s3)}
+.d-said{font-size:var(--t-xl); line-height:1.4; color:var(--ink); max-width:34ch; margin:0}
 .d-spacer{flex:1}
 .d-action{margin-top:var(--s5)}
-.d-action .o-btn{min-height:96px; font-size:var(--t-xl)}
-.d-talk{min-height:38dvh; flex-direction:column; gap:var(--s3); font-size:var(--t-xl); border-radius:var(--r-lg)}
-.d-talk i{font-size:var(--t-4xl)}
-.d-talk.is-listening{background:var(--accent-deep)}
-.d-talk.is-busy{background:color-mix(in oklab,var(--ink),var(--ground) 30%)}
+.d-action .w-btn{min-height:88px; font-size:var(--t-lg)}
+.d-talk{min-height:38dvh; flex-direction:column; gap:var(--s5); border-radius:var(--r-lg); background:var(--surface); color:var(--ink-2); font-size:var(--t-lg)}
+.d-talk:hover{background:var(--surface)}
+.d-talk .w-wave{--bar:16px; --gap:10px; --tall:120px}
 .d-row{display:flex; gap:var(--s3); margin-top:var(--s3)}
-.d-row .o-btn{flex:1}
-.d-settings .o-panel{margin-top:var(--s4)}
-.d-settings .o-field{margin:var(--s2) 0 var(--s3)}
-.d-settings p{margin-bottom:var(--s3)}
+.d-row .w-btn{flex:1}
+.d-settings{gap:var(--s4)}
+.d-settings .w-panel p{margin:var(--s2) 0 var(--s3); color:var(--ink-2); font-size:var(--t-sm)}
+.d-settings .w-btn{margin-top:var(--s3)}
+.d-actionbar{position:sticky; bottom:0; padding:var(--s3) 0 max(var(--s3), env(safe-area-inset-bottom)); background:linear-gradient(transparent, var(--bg) 30%)}
 </style>
 </head>
-<body>
+<body class="w-page">
 
 <!-- Locked: the key arrives once in a link (#key=...) or is pasted here -->
-<section class="o-gate" id="gate" hidden>
-  <div class="o-gate__inner">
-    <h1 class="o-display"><em>Drive</em></h1>
-    <p class="o-lede">Paste your drive key to start. You only do this once on each phone.</p>
-    <input class="o-field" id="gateKey" type="password" autocomplete="off" placeholder="Drive key" aria-label="Drive key">
-    <button class="o-btn o-btn--primary o-btn--block" id="gateGo">Unlock drive mode</button>
-    <p class="o-meta" id="gateMsg"></p>
+<section class="w-gate" id="gate" hidden>
+  <div class="w-gate__inner">
+    <div class="w-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <h1 class="w-display">Drive</h1>
+    <p class="w-lede">Paste your drive key to start. You only do this once on each phone.</p>
+    <input class="w-field" id="gateKey" type="password" autocomplete="off" placeholder="Drive key" aria-label="Drive key">
+    <button class="w-btn w-btn--primary w-btn--block" id="gateGo">Unlock drive mode</button>
+    <p class="w-meta" id="gateMsg"></p>
   </div>
 </section>
 
-<header class="o-bar" id="bar" hidden>
-  <a class="o-wordmark" href="./">Drive</a>
-  <span class="o-bar__spacer"></span>
-  <button class="o-bar__link o-btn o-btn--quiet" id="openSettings" aria-label="Settings"><i class="ph-light ph-gear-six"></i></button>
+<div class="w-micline" id="micline" hidden></div>
+<header class="w-bar" id="bar" hidden>
+  <a class="w-home" href="https://openbrain.thewishingstream.com/" aria-label="Back to Notes"><b>N</b>Notes</a>
+  <a class="w-title" href="./">Drive</a>
+  <span class="w-bar__spacer"></span>
+  <button class="w-iconbtn" id="openSettings" aria-label="Settings"><i class="ph ph-gear-six"></i></button>
 </header>
 
 <main class="d-main" id="app" hidden>
-  <p class="o-dateline" id="dateline"></p>
-  <h1 class="o-display d-state" id="state">Tap to <em>talk</em></h1>
+  <p class="w-meta d-dateline" id="dateline"></p>
+  <h1 class="w-display d-state" id="state">Tap to <em>talk</em></h1>
   <p class="d-heard" id="heard"></p>
   <p class="d-said" id="said"></p>
-  <div class="d-action" id="action" hidden><button class="o-btn o-btn--block" id="actionBtn"></button></div>
+  <div class="d-action" id="action" hidden><button class="w-btn w-btn--block" id="actionBtn"></button></div>
   <div class="d-spacer"></div>
-  <button class="o-btn o-btn--primary o-btn--block d-talk" id="talk"><i class="ph-light ph-microphone"></i><span id="talkLabel">Talk</span></button>
+  <button class="w-btn w-btn--block d-talk" id="talk"><span class="w-wave" id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="talkLabel">Talk</span></button>
   <div class="d-row">
-    <button class="o-btn" id="stopBtn"><i class="ph-light ph-stop"></i> Stop</button>
-    <button class="o-btn" id="finishBtn">End conversation</button>
+    <button class="w-btn" id="stopBtn"><i class="ph ph-stop"></i> Stop</button>
+    <button class="w-btn" id="finishBtn">End conversation</button>
   </div>
 </main>
 
 <main class="d-main d-settings" id="settings" hidden>
-  <h1 class="o-display">Settings</h1>
+  <h1 class="w-display">Settings</h1>
 
-  <section class="o-panel">
-    <h2>Spotify</h2>
-    <p class="o-meta" id="spotifyState">Not connected</p>
+  <section class="w-panel">
+    <h2 class="w-h2">Spotify</h2>
+    <p class="w-meta" id="spotifyState">Not connected</p>
     <p>Connect once so drive mode can start music for you. Needs Spotify Premium.</p>
-    <label class="o-label" for="spotifyId">Spotify app client ID</label>
-    <input class="o-field" id="spotifyId" autocomplete="off" spellcheck="false">
-    <button class="o-btn" id="spotifyConnect">Connect Spotify</button>
+    <label class="w-label" for="spotifyId">Spotify app client ID</label>
+    <input class="w-field" id="spotifyId" autocomplete="off" spellcheck="false">
+    <button class="w-btn" id="spotifyConnect">Connect Spotify</button>
   </section>
 
-  <section class="o-panel">
-    <h2>Voice</h2>
-    <label class="o-label" for="voice">Voice</label>
-    <select class="o-field" id="voice"></select>
-    <label class="o-label" for="volume">Volume</label>
-    <select class="o-field" id="volume">
+  <section class="w-panel">
+    <h2 class="w-h2">Voice</h2>
+    <label class="w-label" for="voice">Voice</label>
+    <select class="w-field" id="voice"></select>
+    <label class="w-label" for="volume">Volume</label>
+    <select class="w-field" id="volume">
       <option value="0.35">Quiet</option><option value="0.6">Medium</option><option value="1">Full</option>
     </select>
-    <label class="o-label" for="rate">Speed</label>
-    <select class="o-field" id="rate">
+    <label class="w-label" for="rate">Speed</label>
+    <select class="w-field" id="rate">
       <option value="0.9">Slower</option><option value="1" selected>Normal</option><option value="1.15">Faster</option>
     </select>
-    <button class="o-btn" id="testVoice">Play a sample</button>
-    <label class="o-label" for="afterAnswer">After an answer</label>
-    <select class="o-field" id="afterAnswer">
+    <button class="w-btn" id="testVoice">Play a sample</button>
+    <label class="w-label" for="afterAnswer">After an answer</label>
+    <select class="w-field" id="afterAnswer">
       <option value="name">Keep listening; answer only when I say its name</option>
       <option value="keep">Keep listening; guess what's meant for me</option>
       <option value="tap">Wait until I tap</option>
     </select>
-    <label class="o-label" for="wakeName">Its name</label>
-    <input class="o-field" id="wakeName" autocomplete="off" spellcheck="false">
-    <p class="o-meta">Say it near the start, e.g. "Jarvis, play some Coldplay". Tested to come through reliably: Jarvis, Ziggy, Bramble, Atlas. Tapping Talk never needs the name.</p>
-    <label class="o-label" for="micMode">Microphone</label>
-    <select class="o-field" id="micMode">
+    <label class="w-label" for="wakeName">Its name</label>
+    <input class="w-field" id="wakeName" autocomplete="off" spellcheck="false">
+    <p class="w-meta">Say it near the start, e.g. "Jarvis, play some Coldplay". Tested to come through reliably: Jarvis, Ziggy, Bramble, Atlas. Tapping Talk never needs the name.</p>
+    <label class="w-label" for="micMode">Microphone</label>
+    <select class="w-field" id="micMode">
       <option value="normal">Normal (clearest)</option>
       <option value="plain">Plain (try this if the car thinks it's a phone call)</option>
     </select>
-    <label class="o-label" for="pause">How long a pause means you've finished</label>
-    <select class="o-field" id="pause">
+    <label class="w-label" for="pause">How long a pause means you've finished</label>
+    <select class="w-field" id="pause">
       <option value="short">Short (1 second)</option><option value="normal">Normal (1.5 seconds)</option><option value="long">Long (3 seconds, for thinking out loud)</option>
     </select>
   </section>
 
-  <section class="o-panel">
-    <h2>This phone</h2>
+  <section class="w-panel">
+    <h2 class="w-h2">This phone</h2>
     <p>Using the Android app? This passes the key from this page to it, so you don't need the QR code.</p>
-    <button class="o-btn" id="toApp">Unlock the Android app</button>
+    <button class="w-btn" id="toApp">Unlock the Android app</button>
     <p>Forgetting the key locks drive mode on this phone until you open your link again.</p>
-    <button class="o-btn o-btn--danger" id="forget">Forget key</button>
+    <button class="w-btn w-btn--danger" id="forget">Forget key</button>
   </section>
 
-  <div class="o-actionbar"><button class="o-btn o-btn--primary" id="closeSettings">Back to drive</button></div>
+  <div class="d-actionbar"><button class="w-btn w-btn--primary" id="closeSettings">Back to drive</button></div>
 </main>
 
 <script>
@@ -188,7 +193,7 @@ $('forget').onclick = () => { store.del('key'); lock('Key forgotten on this phon
 
 function dateline() {
   const d = new Date();
-  $('dateline').textContent = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · Drive mode';
+  $('dateline').textContent = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }) + ' · Drive mode';
 }
 
 // ---------- Session (kept in this phone so a trip to Maps doesn't lose it) ----------
@@ -227,6 +232,7 @@ function touchIdle() { clearTimeout(idleTimer); idleTimer = setTimeout(() => fin
 
 // ---------- State display ----------
 let state = 'idle';
+let waitingForName = false;   // listening, but only for its name
 const LABEL = { idle: 'Talk', listening: 'Listening… tap to send', busy: 'Thinking…', speaking: 'Tap to stop' };
 function setState(s, heading) {
   state = s;
@@ -234,6 +240,13 @@ function setState(s, heading) {
   const talk = $('talk');
   talk.classList.toggle('is-listening', s === 'listening');
   talk.classList.toggle('is-busy', s === 'busy');
+  // The wave says the state without words; the mic line means the mic is on.
+  const w = $('wave'), waiting = s === 'listening' && waitingForName;
+  w.classList.toggle('is-waiting', waiting);
+  w.classList.toggle('is-listening', s === 'listening' && !waiting);
+  w.classList.toggle('is-thinking', s === 'busy');
+  w.classList.toggle('is-speaking', s === 'speaking');
+  $('micline').hidden = s !== 'listening';
   $('talkLabel').textContent = LABEL[s];
   $('state').innerHTML = heading || { idle: 'Tap to <em>talk</em>', listening: '<em>Listening</em>', busy: '<em>Thinking</em>', speaking: '<em>Speaking</em>' }[s];
   if (s === 'listening' || s === 'speaking') wakeLock();
@@ -360,7 +373,8 @@ async function listen(tapped = false) {
   try { await openMic(); if (mic.ctx.state === 'suspended') await mic.ctx.resume(); }
   catch { $('said').textContent = 'Drive mode needs the microphone. Allow it in Chrome\'s site settings.'; setState('idle'); return; }
   recState = { began: performance.now(), floor: 0, spoke: false, lastLoud: 0, chunks: [], rate: mic.ctx.sampleRate, tapped };
-  setState('listening', !tapped && afterAnswer() === 'name' ? 'Say \u201C' + escapeHtml(wakeName()) + '\u201D <em>to talk</em>' : undefined); $('heard').textContent = '';
+  waitingForName = !tapped && afterAnswer() === 'name';
+  setState('listening', waitingForName ? 'Say \u201C' + escapeHtml(wakeName()) + '\u201D <em>to talk</em>' : undefined); $('heard').textContent = '';
 }
 function stopListening(send) {
   const r = recState; recState = null;
@@ -505,7 +519,7 @@ function directions(dest) {
   const go = () => { location.href = 'google.navigation:q=' + encodeURIComponent(dest) + '&mode=d'; };
   // Chrome may refuse to open another app without a fresh tap, so always
   // leave a big button behind as well as trying straight away.
-  offer('<i class="ph-light ph-navigation-arrow"></i> Start directions to ' + escapeHtml(dest), go);
+  offer('<i class="ph ph-navigation-arrow"></i> Start directions to ' + escapeHtml(dest), go);
   outcome('Maps: asked to open directions to ' + dest + ' (the phone cannot confirm Maps opened).');
   go();
 }
@@ -597,7 +611,7 @@ async function startWhenReady(item, kind) {
   outcome('Spotify: it was not running. It was opened on "' + item.name + '" but never became ready, so it may not be playing.');
 }
 async function music(a) {
-  const openApp = (uri) => offer('<i class="ph-light ph-music-notes"></i> Open Spotify', () => { location.href = uri; });
+  const openApp = (uri) => offer('<i class="ph ph-music-notes"></i> Open Spotify', () => { location.href = uri; });
   if (!store.get('spotify')) {
     report({ event: 'spotify-not-connected', action: a });
     if (a.command === 'play' && a.query) { openApp('spotify:search:' + encodeURIComponent(a.query)); location.href = 'spotify:search:' + encodeURIComponent(a.query); }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Wave, dark: deep night blue, never pure black; the indigo lifts to stay readable. -->
+    <color name="bg">#0F111A</color>
+    <color name="surface">#171A26</color>
+    <color name="surface2">#1F2230</color>
+    <color name="line">#242838</color>
+    <color name="ink">#E8EAF3</color>
+    <color name="ink2">#A1A7BA</color>
+    <color name="ink3">#8A90A3</color>
+    <color name="accent">#9697FF</color>
+    <color name="accent_text">#9697FF</color>
+    <color name="accent_tint">#24264A</color>
+    <color name="on_accent">#0F111A</color>
+    <color name="wave_rest">#585BA3</color>
+    <color name="fail">#FF8A80</color>
+</resources>

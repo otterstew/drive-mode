@@ -49,7 +49,7 @@ import kotlin.math.sqrt
 // speak -> do what was asked -> listen again (for its name) or wait for a tap.
 class DriveService : Service() {
     companion object {
-        const val TAP = "tap"     // the orb was tapped
+        const val TAP = "tap"     // the drive screen was tapped
         const val STOP = "stop"   // stop listening and write up the notes
 
         fun tap(ctx: Context) = ctx.startForegroundService(Intent(ctx, DriveService::class.java).setAction(TAP))
@@ -488,6 +488,7 @@ class DriveService : Service() {
         val stop = PendingIntent.getService(this, 1, Intent(this, DriveService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, "drive")
             .setSmallIcon(R.drawable.ic_stat)
+            .setColor(getColor(R.color.accent))
             .setContentTitle("Drive mode is listening")
             .setContentText("Say “${prefs.wakeName}”, or tap to open")
             .setContentIntent(open)
