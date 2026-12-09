@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Wave (design/DESIGN.md): misty ground, white panels, one indigo. Same values as design/wave.css. -->
+    <color name="bg">#EEF0F5</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface2">#E2E5EE</color>
+    <color name="line">#DDE1EA</color>
+    <color name="ink">#141824</color>
+    <color name="ink2">#525A6E</color>
+    <color name="ink3">#646B7E</color>
+    <color name="accent">#5B5BD6</color>
+    <color name="accent_text">#4A4AC0</color>
+    <color name="accent_tint">#E4E4FA</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="wave_rest">#7B7FC9</color>
+    <color name="fail">#B3261E</color>
+    <!-- The launcher icon keeps its colours in light and dark. -->
+    <color name="icon_bg">#5B5BD6</color>
+</resources>

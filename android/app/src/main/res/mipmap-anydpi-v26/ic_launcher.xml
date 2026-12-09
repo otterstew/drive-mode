@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Wave icon: five rounded bars of a voice wave on indigo. Monochrome for themed icons. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/icon_bg" />
+    <foreground android:drawable="@drawable/ic_launcher_wave" />
+    <monochrome android:drawable="@drawable/ic_launcher_wave" />
+</adaptive-icon>

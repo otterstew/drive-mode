@@ -8,19 +8,19 @@ import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
 
-// The drive screen: the orb and nothing else.
+// The drive screen: the wave and nothing else.
 //   tap         talk (or send what it heard, or stop it talking)
 //   long press  settings
 // It opens Settings by itself until the key, the microphone and the other
 // permissions are in place.
 class MainActivity : Activity() {
-    private lateinit var orb: Orb
+    private lateinit var orb: Wave
     private val redraw = { orb.invalidate() }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        orb = Orb(this)
+        orb = Wave(this)
         orb.isHapticFeedbackEnabled = true
         orb.setOnClickListener { tap() }
         orb.setOnLongClickListener { startActivity(Intent(this, SettingsActivity::class.java)); true }

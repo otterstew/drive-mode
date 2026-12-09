@@ -1,0 +1,132 @@
+/* wave-design:start v1.0 — Wave, the design language of Drive mode.
+   Source: otterstew/drive-mode design/wave.css. build.py pastes it whole into
+   index.html; page CSS goes after wave-design:end. Android uses the same
+   colours (android/app/src/main/res/values/colors.xml and values-night) and the same font.
+   Needs in <head>: Sora 400/500/600 from Google Fonts, Phosphor regular. */
+
+:root {
+  color-scheme: light;
+  --bg: #eef0f5;          /* misty ground */
+  --surface: #ffffff;     /* panels */
+  --surface-2: #e2e5ee;   /* fields at rest, segmented track, secondary buttons */
+  --line: #dde1ea;        /* hairlines between rows only */
+  --ink: #141824;         /* 15.5:1 on the ground */
+  --ink-2: #525a6e;       /* 6.0:1 */
+  --ink-3: #646b7e;       /* 4.7:1 */
+  --accent: #5b5bd6;      /* indigo: the wave, the mic line, the one primary action. 4.7:1 */
+  --accent-text: #4a4ac0; /* links and accent words. 6.1:1; 5.5:1 on the tint */
+  --accent-tint: #e4e4fa;
+  --on-accent: #ffffff;   /* 5.4:1 on the accent */
+  --wave-rest: #7b7fc9;   /* the wave when off or waiting: 3.2:1 */
+  --ok: #1d7a4c; --warn: #8a5a00; --fail: #b3261e;
+  --font-words: "Sora", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-figures: "Sora", system-ui, sans-serif;   /* with tabular numbers */
+  --font-display: "Sora", system-ui, sans-serif;
+  --t-xs: 12px; --t-sm: 13.5px; --t-md: 15px; --t-lg: 17px; --t-xl: 21px; --t-2xl: 28px; --t-3xl: 36px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s12: 48px;
+  --r-sm: 8px; --r-md: 10px; --r-lg: 16px; --r-bar: 999px;
+  --ease: cubic-bezier(.3,.7,.3,1); --dur: 180ms;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f111a; --surface: #171a26; --surface-2: #1f2230; --line: #242838;
+    --ink: #e8eaf3; --ink-2: #a1a7ba; --ink-3: #8a90a3;
+    --accent: #9697ff; --accent-text: #9697ff; --accent-tint: #24264a; --on-accent: #0f111a; --wave-rest: #585ba3;
+    --ok: #5fd197; --warn: #e9b44c; --fail: #ff8a80;
+  }
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f111a; --surface: #171a26; --surface-2: #1f2230; --line: #242838;
+  --ink: #e8eaf3; --ink-2: #a1a7ba; --ink-3: #8a90a3;
+  --accent: #9697ff; --accent-text: #9697ff; --accent-tint: #24264a; --on-accent: #0f111a; --wave-rest: #585ba3;
+  --ok: #5fd197; --warn: #e9b44c; --fail: #ff8a80;
+}
+
+/* ---------- base ---------- */
+.w-page { margin: 0; background: var(--bg); color: var(--ink); font: 400 var(--t-md)/1.55 var(--font-words); -webkit-font-smoothing: antialiased; }
+.w-display { font: 600 var(--t-2xl)/1.15 var(--font-display); letter-spacing: -.02em; margin: 0; }
+.w-h2 { font: 600 var(--t-lg)/1.3 var(--font-words); letter-spacing: -.01em; margin: 0 0 var(--s2); }
+.w-label { display: block; font: 600 var(--t-sm)/1.4 var(--font-words); color: var(--ink-2); margin: var(--s4) 0 6px; }
+.w-meta { font-size: var(--t-sm); color: var(--ink-3); }
+.w-lede { font-size: var(--t-lg); color: var(--ink-2); }
+.w-num { font-variant-numeric: tabular-nums; }
+:where(.w-btn, .w-field, .w-seg button, .w-home, .w-iconbtn):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- the wave: five rounded bars ----------
+   .w-wave           off: five still dots in --wave-rest
+   .w-wave.is-waiting  rolling gently (mic on, waiting for its name)
+   .w-wave.is-listening  jumping with the voice (set --level 0..1 from JS, or let it animate)
+   .w-wave.is-thinking   a ripple travelling along
+   .w-wave.is-speaking   ink bars, swaying                               */
+.w-wave { --bar: 12px; --gap: 7px; --tall: 86px; display: inline-flex; align-items: center; gap: var(--gap); height: var(--tall); }
+.w-wave i { display: block; width: var(--bar); height: var(--bar); border-radius: var(--r-bar); background: var(--wave-rest); transition: background var(--dur) var(--ease); }
+.w-wave.is-waiting i { animation: w-roll 2.4s ease-in-out infinite; }
+.w-wave.is-listening i { background: var(--accent); animation: w-voice .42s ease-in-out infinite alternate; }
+.w-wave.is-thinking i { background: var(--accent); animation: w-ripple 1.1s ease-in-out infinite; }
+.w-wave.is-speaking i { background: var(--ink); animation: w-sway .6s ease-in-out infinite alternate; }
+.w-wave i:nth-child(2) { animation-delay: .11s; } .w-wave i:nth-child(3) { animation-delay: .22s; }
+.w-wave i:nth-child(4) { animation-delay: .33s; } .w-wave i:nth-child(5) { animation-delay: .44s; }
+.w-wave.is-listening i:nth-child(1) { animation-duration: .5s; } .w-wave.is-listening i:nth-child(2) { animation-duration: .33s; }
+.w-wave.is-listening i:nth-child(4) { animation-duration: .37s; } .w-wave.is-listening i:nth-child(5) { animation-duration: .52s; }
+@keyframes w-roll { 50% { height: calc(var(--bar) * 1.7); } }
+@keyframes w-voice { from { height: calc(var(--bar) * 1.3); } to { height: var(--tall); } }
+@keyframes w-ripple { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(calc(var(--bar) * -1.3)); } }
+@keyframes w-sway { from { height: calc(var(--bar) * 1.8); } to { height: calc(var(--tall) * .72); } }
+/* The mic line: a thin indigo line along the top edge whenever the mic is on. */
+.w-micline { position: fixed; top: 0; left: 0; right: 0; height: 4px; background: var(--accent); z-index: 10; }
+
+/* ---------- app bar and home mark ---------- */
+.w-bar { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); padding-top: max(var(--s3), env(safe-area-inset-top)); }
+.w-bar__spacer { flex: 1; }
+.w-home { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px 4px 6px; border-radius: var(--r-md);
+  background: var(--surface); color: var(--ink-2); font: 600 13px var(--font-words); text-decoration: none; }
+.w-home b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: #0f171b; color: #4fc1b8; font: 700 11px var(--font-words); }
+.w-title { font: 600 var(--t-lg) var(--font-words); letter-spacing: -.01em; color: var(--ink); text-decoration: none; }
+
+/* ---------- panels ---------- */
+.w-panel { background: var(--surface); border-radius: var(--r-lg); padding: var(--s5) var(--s4); }
+.w-row { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-height: 48px; padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.w-row:first-child { border-top: 0; }
+.w-done { color: var(--accent-text); font-weight: 600; font-size: var(--t-sm); }
+
+/* ---------- buttons ---------- */
+.w-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 48px; padding: 0 var(--s5); border: 0; border-radius: var(--r-md);
+  background: var(--surface-2); color: var(--ink); font: 600 var(--t-md) var(--font-words); text-decoration: none; cursor: pointer; transition: background var(--dur) var(--ease); }
+.w-btn:hover { background: color-mix(in oklab, var(--surface-2), var(--ink) 6%); }
+.w-btn--primary { background: var(--accent); color: var(--on-accent); }
+.w-btn--primary:hover { background: color-mix(in oklab, var(--accent), var(--ink) 12%); }
+.w-btn--quiet { background: transparent; color: var(--accent-text); }
+.w-btn--quiet:hover { background: var(--accent-tint); }
+.w-btn--danger { background: transparent; color: var(--fail); box-shadow: inset 0 0 0 1.5px currentColor; }
+.w-btn--block { display: flex; width: 100%; }
+.w-btn:disabled { opacity: .45; cursor: default; }
+.w-btn i { font-size: 20px; }
+.w-iconbtn { width: 44px; height: 44px; display: inline-grid; place-items: center; border: 0; border-radius: var(--r-md); background: var(--surface); color: var(--ink); font-size: 22px; cursor: pointer; }
+
+/* ---------- fields ---------- */
+.w-field { width: 100%; min-height: 48px; padding: 12px 14px; border: 1.5px solid transparent; border-radius: var(--r-md); background: var(--surface-2); color: var(--ink);
+  font: var(--t-md) var(--font-words); box-sizing: border-box; appearance: none; }
+select.w-field { background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position: calc(100% - 20px) 50%, calc(100% - 15px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 40px; }
+.w-field:focus { outline: none; border-color: var(--accent); background-color: var(--surface); }
+.w-field[aria-invalid="true"] { border-color: var(--fail); }
+
+/* ---------- segmented choice ---------- */
+.w-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: var(--r-md); background: var(--surface-2); }
+.w-seg button { min-height: 40px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-2); font: 500 var(--t-sm) var(--font-words); cursor: pointer; }
+.w-seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; }
+
+/* ---------- gate (first run) ---------- */
+.w-gate { min-height: 100dvh; display: flex; align-items: flex-end; padding: var(--s6) var(--s4) max(var(--s12), env(safe-area-inset-bottom)); box-sizing: border-box; }
+.w-gate__inner { width: 100%; max-width: 30rem; display: grid; gap: var(--s3); }
+
+/* ---------- notice and toast ---------- */
+.w-notice { padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--accent-tint); font-size: var(--t-sm); }
+.w-toast { position: fixed; left: 50%; bottom: max(var(--s6), env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 12px 16px; border-radius: var(--r-md);
+  background: var(--ink); color: var(--bg); font: 600 var(--t-sm) var(--font-words); z-index: 20; }
+.w-toast[hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) { .w-wave i { animation-duration: 3s !important; } * { transition: none !important; } }
+/* wave-design:end */
