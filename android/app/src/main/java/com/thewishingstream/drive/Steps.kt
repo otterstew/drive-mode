@@ -89,6 +89,9 @@ object Steps {
         if (!available(ctx)) throw Exception("Health Connect isn't on this phone.")
         if (READ !in client(ctx).permissionController.getGrantedPermissions()) throw Exception("Allow steps first.")
         val days = read(ctx)
+        // Health Connect only holds steps that another app (Google Fit, Samsung Health, Fitbit)
+        // writes there. With none, say so here rather than send an empty list.
+        if (days.length() == 0) throw Exception("Health Connect has no steps for the last week. In Health Connect, let your step-counting app (Google Fit, Samsung Health or Fitbit) write Steps, then try again.")
         post(prefs.healthKey, JSONObject().put("days", days).put("source", "health-connect"))
         prefs.stepsSentAt = System.currentTimeMillis()
         return days.length()
@@ -103,7 +106,11 @@ object Steps {
         c.outputStream.use { it.write(body.toString().toByteArray()) }
         val code = c.responseCode
         if (code == 401) throw Exception("Health didn't accept the key. Send it again from Health's Settings.")
-        if (code >= 400) throw Exception("Health answered $code.")
+        if (code >= 400) {
+            // Health says what was wrong in {"error": "..."}; show that rather than a bare code.
+            val why = runCatching { JSONObject(c.errorStream.bufferedReader().use { it.readText() }).optString("error") }.getOrNull()
+            throw Exception(if (why.isNullOrBlank()) "Health answered $code." else "Health said: $why")
+        }
     }
 
     /** Every 3 hours while the phone has a connection. Only does anything once steps are allowed. */
