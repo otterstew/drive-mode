@@ -139,10 +139,13 @@ class SettingsActivity : Activity() {
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
                 val keep = col; col = holder
-                val all = Steps.wanted(this).all { it in granted }
-                step("Allow steps", all, if (bg) "Reads your daily step totals, in the background too, every few hours." else "Reads your daily step totals when this app is opened.") {
-                    @Suppress("DEPRECATION") startActivityForResult(Steps.askIntent(this), 7)
-                }
+                // Steps alone is enough to send them (on opening the app). Reading in the
+                // background is a second, optional switch: some phones leave it out of the
+                // permission box, which used to keep this row from ever showing Done.
+                val allowed = Steps.READ in granted
+                step("Allow steps", allowed, "Reads your daily step totals. Tap, then allow Steps for Drive.") { askSteps() }
+                if (allowed && bg) step("Every few hours", Steps.BACKGROUND in granted,
+                    "Optional. Sends steps without opening Drive. Tap, then turn on “Access data in the background”.") { openHealthConnect() }
                 val sent = prefs.stepsSentAt
                 label(if (sent == 0L) "Not sent yet" else "Last sent " + android.text.format.DateUtils.getRelativeTimeSpanString(sent))
                 button("Send steps now") {
@@ -154,6 +157,38 @@ class SettingsActivity : Activity() {
                 col = keep
             }
         }.start()
+    }
+
+    private var askedAt = 0L
+
+    // Ask with Android's permission box. If it comes straight back with nothing allowed,
+    // Android didn't show it (it stops after two answers), so open Health Connect instead.
+    private fun askSteps() {
+        askedAt = System.currentTimeMillis()
+        try { @Suppress("DEPRECATION") startActivityForResult(Steps.askIntent(this), 7) }
+        catch (e: Exception) { openHealthConnect() }
+    }
+
+    @Deprecated("Plain Activity")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(code, result, data)
+        if (code != 7) return
+        val quick = System.currentTimeMillis() - askedAt < 1500
+        Thread {
+            val ok = Steps.READ in Steps.granted(this)
+            runOnUiThread {
+                if (ok) say("Steps allowed. Tap “Send steps now”.")
+                else if (quick) { say("Android didn't show the box, so here's Health Connect: allow Steps for Drive."); openHealthConnect() }
+                else say("Steps weren't allowed. Tap Allow steps to try again.")
+            }
+        }.start()
+    }
+
+    private fun openHealthConnect() {
+        for (i in Steps.manageIntents(this)) {
+            try { startActivity(i); return } catch (e: Exception) { }
+        }
+        say("Open Health Connect, then App permissions → Drive, and allow Steps.")
     }
 
     // ---------- Pieces ----------

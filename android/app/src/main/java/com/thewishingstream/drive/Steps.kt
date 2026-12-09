@@ -53,6 +53,16 @@ object Steps {
     /** The system screen that asks for the permissions (Activity here is a plain Activity, so no result contract). */
     fun askIntent(ctx: Context): Intent = PermissionController.createRequestPermissionResultContract().createIntent(ctx, wanted(ctx))
 
+    /** Health Connect's own page for this app, best first. Android stops showing the
+     *  permission box once it has been answered (or dismissed) twice, and some phones
+     *  never show the background switch in it; this page always has both switches. */
+    fun manageIntents(ctx: Context): List<Intent> = buildList {
+        if (android.os.Build.VERSION.SDK_INT >= 34)
+            add(Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS").putExtra(Intent.EXTRA_PACKAGE_NAME, ctx.packageName))
+        add(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+        add(Intent("android.health.connect.action.HEALTH_HOME_SETTINGS"))
+    }
+
     /** The last week's daily step totals, oldest first. */
     suspend fun read(ctx: Context): JSONArray {
         val today = LocalDate.now()
