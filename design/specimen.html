@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Wave v1.0, specimen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css">
+<link rel="stylesheet" href="wave.css">
+<style>
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 16px 64px; display: grid; gap: 12px; }
+  .cols { display: grid; gap: 12px; } @media (min-width: 800px) { .cols { grid-template-columns: 1fr 1fr; } }
+  .states { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .st { position: relative; background: var(--bg); border-radius: var(--r-md); height: 180px; display: grid; place-items: center; overflow: hidden; }
+  .st .w-wave { --bar: 11px; --gap: 7px; --tall: 80px; }
+  .st span { position: absolute; bottom: 8px; font-size: var(--t-xs); color: var(--ink-3); }
+  .st .line { position: absolute; top: 0; left: 0; right: 0; height: 4px; background: var(--accent); }
+  .stack { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sw { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+  .sw div { border-radius: var(--r-sm); padding: 8px; font-size: var(--t-xs); min-height: 52px; }
+  .icon { width: 96px; height: 96px; border-radius: 24px; overflow: hidden; }
+  .icon img { width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body class="w-page">
+<header class="w-bar" style="max-width:960px;margin:0 auto">
+  <a class="w-home" href="https://openbrain.thewishingstream.com/"><b>N</b>Notes</a>
+  <span class="w-title">Wave <span class="w-meta">v1.0 specimen</span></span>
+  <span class="w-bar__spacer"></span>
+  <div class="w-seg" role="group" aria-label="Theme" style="width:220px">
+    <button type="button" aria-pressed="true" data-t="">Auto</button><button type="button" aria-pressed="false" data-t="light">Light</button><button type="button" aria-pressed="false" data-t="dark">Dark</button>
+  </div>
+</header>
+<main class="wrap">
+  <section class="w-panel">
+    <h2 class="w-h2">The wave, five states</h2>
+    <div class="states">
+      <div class="st"><div class="w-wave"><i></i><i></i><i></i><i></i><i></i></div><span>Off</span></div>
+      <div class="st"><div class="line"></div><div class="w-wave is-waiting"><i></i><i></i><i></i><i></i><i></i></div><span>Waiting for its name</span></div>
+      <div class="st"><div class="line"></div><div class="w-wave is-listening"><i></i><i></i><i></i><i></i><i></i></div><span>Hearing you</span></div>
+      <div class="st"><div class="w-wave is-thinking"><i></i><i></i><i></i><i></i><i></i></div><span>Thinking</span></div>
+      <div class="st"><div class="w-wave is-speaking"><i></i><i></i><i></i><i></i><i></i></div><span>Talking</span></div>
+    </div>
+  </section>
+  <section class="w-panel">
+    <h2 class="w-h2">Colours</h2>
+    <div class="sw">
+      <div style="background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)">--bg</div>
+      <div style="background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)">--surface</div>
+      <div style="background:var(--surface-2);color:var(--ink)">--surface-2</div>
+      <div style="background:var(--ink);color:var(--bg)">--ink</div>
+      <div style="background:var(--ink-2);color:var(--bg)">--ink-2</div>
+      <div style="background:var(--accent);color:var(--on-accent)">--accent</div>
+      <div style="background:var(--accent-tint);color:var(--accent-text)">--accent-tint</div>
+      <div style="background:var(--wave-rest);color:var(--on-accent)">--wave-rest</div>
+    </div>
+  </section>
+  <div class="cols">
+    <section class="w-panel">
+      <h2 class="w-h2">Buttons</h2>
+      <div class="stack"><button class="w-btn w-btn--primary">Done</button><button class="w-btn">Play a sample</button><button class="w-btn w-btn--quiet">Connect Spotify</button><button class="w-btn w-btn--danger">Forget key</button></div>
+      <div class="stack" style="margin-top:8px"><button class="w-btn" disabled>Disabled</button><button class="w-iconbtn" aria-label="Settings"><i class="ph ph-gear-six"></i></button><button class="w-btn"><i class="ph ph-stop"></i> Stop</button></div>
+    </section>
+    <section class="w-panel">
+      <h2 class="w-h2">Set up</h2>
+      <div class="w-row"><span>Drive key</span><span class="w-done">Done</span></div>
+      <div class="w-row"><span>Microphone</span><span class="w-done">Done</span></div>
+      <div class="w-row"><span>Spotify<br><span class="w-meta">Paste the client ID, then connect.</span></span><span class="w-meta">Set up →</span></div>
+    </section>
+  </div>
+  <div class="cols">
+    <section class="w-panel">
+      <h2 class="w-h2">Fields</h2>
+      <label class="w-label" for="f1">Its name</label><input class="w-field" id="f1" value="Jarvis">
+      <label class="w-label" for="f2">After an answer</label><select class="w-field" id="f2"><option>Listen for its name</option><option>Keep listening (it guesses)</option><option>Wait for a tap</option></select>
+      <label class="w-label" for="f3">Spotify client ID</label><input class="w-field" id="f3" aria-invalid="true" value="abc">
+      <label class="w-label">Pause before it answers</label>
+      <div class="w-seg" role="group"><button aria-pressed="false">Short</button><button aria-pressed="true">Normal</button><button aria-pressed="false">Long</button></div>
+    </section>
+    <section class="w-panel" style="display:grid;gap:12px;align-content:start">
+      <h2 class="w-h2">Notice and icon</h2>
+      <div class="w-notice">The server didn't accept the drive key. Scan the QR code on the Mac again.</div>
+      <div class="stack"><div class="icon"><img src="icon.svg" alt="Drive mode icon"></div><span class="w-meta">Five bars on indigo; Android's adaptive and themed icon use the same shape.</span></div>
+    </section>
+  </div>
+</main>
+<script>
+  document.querySelectorAll('header .w-seg button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('header .w-seg button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    if (b.dataset.t) document.documentElement.dataset.theme = b.dataset.t; else delete document.documentElement.dataset.theme;
+  });
+</script>
+</body>
+</html>

@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status-bar icon: the ring from the app icon. -->
+<!-- Status-bar icon: the five-bar wave from the app icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M12,3a9,9 0,1 0,0.01 0zM12,5.2a6.8,6.8 0,1 1,-0.01 0z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M12,9a3,3 0,1 0,0.01 0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M5.06,10.12a1.31,1.31 0,0 1,1.31,1.31v1.12a1.31,1.31 0,0 1,-2.62,0v-1.12a1.31,1.31 0,0 1,1.31,-1.31z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M9.00,6.75a1.31,1.31 0,0 1,1.31,1.31v7.88a1.31,1.31 0,0 1,-2.62,0v-7.88a1.31,1.31 0,0 1,1.31,-1.31z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12.94,3.75a1.31,1.31 0,0 1,1.31,1.31v13.88a1.31,1.31 0,0 1,-2.62,0v-13.88a1.31,1.31 0,0 1,1.31,-1.31z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M16.88,7.50a1.31,1.31 0,0 1,1.31,1.31v6.38a1.31,1.31 0,0 1,-2.62,0v-6.38a1.31,1.31 0,0 1,1.31,-1.31z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M20.81,10.50a1.31,1.31 0,0 1,1.31,1.31v0.38a1.31,1.31 0,0 1,-2.62,0v-0.38a1.31,1.31 0,0 1,1.31,-1.31z" />
 </vector>

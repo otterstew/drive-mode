@@ -2,7 +2,9 @@
 
 The native app: listens in the background (a foreground service), plays
 Spotify through Spotify's App Remote without bringing Spotify to the front,
-opens Google Maps directions, and shows only an orb while driving.
+opens Google Maps directions, and shows only a voice wave while driving
+(the Wave design language, `../design/DESIGN.md`; Sora is bundled in
+`res/font/` under the SIL Open Font License).
 
 Build (on the Mac whose debug key is registered with Spotify):
 

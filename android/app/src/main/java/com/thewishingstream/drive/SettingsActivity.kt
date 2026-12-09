@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -32,8 +31,10 @@ import org.json.JSONObject
 import java.io.File
 
 // Settings: setup steps first (each says whether it is done), then how it
-// listens and talks. Built in code: one plain column, Otter colours, words in
-// sentence case. Not for use while driving: the drive screen has no words.
+// listens and talks. Built in code: one column in Wave (design/DESIGN.md):
+// misty ground, white rows, Sora, one indigo for the primary action and what's
+// done. Words in sentence case. Not for use while driving: the drive screen has
+// no words.
 class SettingsActivity : Activity() {
     companion object {
         fun ready(ctx: Context) = Prefs(ctx).key.isNotBlank() &&
@@ -43,8 +44,15 @@ class SettingsActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var col: LinearLayout
     private val ink by lazy { getColor(R.color.ink) }
-    private val paper by lazy { getColor(R.color.paper) }
-    private val ochre by lazy { getColor(R.color.ochre) }
+    private val ink2 by lazy { getColor(R.color.ink2) }
+    private val surface by lazy { getColor(R.color.surface) }
+    private val surface2 by lazy { getColor(R.color.surface2) }
+    private val accent by lazy { getColor(R.color.accent) }
+    private val accentText by lazy { getColor(R.color.accent_text) }
+    private val onAccent by lazy { getColor(R.color.on_accent) }
+    private val fail by lazy { getColor(R.color.fail) }
+    private val regular by lazy { resources.getFont(R.font.sora_regular) }
+    private val semibold by lazy { resources.getFont(R.font.sora_semibold) }
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
     override fun onCreate(saved: Bundle?) {
@@ -100,6 +108,7 @@ class SettingsActivity : Activity() {
         label("Volume")
         col.addView(SeekBar(this).apply {
             max = 100; progress = (prefs.volume * 100).toInt()
+            progressTintList = android.content.res.ColorStateList.valueOf(accent); thumbTintList = progressTintList
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) { if (fromUser) prefs.volume = p / 100f }
                 override fun onStartTrackingTouch(s: SeekBar) {}
@@ -153,37 +162,47 @@ class SettingsActivity : Activity() {
 
     private fun heading(text: String, size: Int) {
         space(if (size > 24) 0 else 20)
-        col.addView(TextView(this).apply { this.text = text; textSize = size.toFloat(); typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL); setTextColor(ink) })
-        space(8)
+        col.addView(TextView(this).apply {
+            this.text = text; textSize = if (size > 24) 28f else 17f; typeface = semibold; setTextColor(ink)
+            letterSpacing = if (size > 24) -0.02f else -0.01f
+        })
+        space(if (size > 24) 4 else 6)
     }
-    private fun label(text: String) { space(12); col.addView(TextView(this).apply { this.text = text; textSize = 15f; setTextColor(ink); alpha = 0.75f }) }
+    private fun label(text: String) { space(14); col.addView(TextView(this).apply { this.text = text; textSize = 13.5f; typeface = semibold; setTextColor(ink2) }) }
     private fun say(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
     private fun saveFields() = fields.forEach { (e, save) -> save(e.text.toString()) }
-    private fun note(text: String) { col.addView(TextView(this).apply { this.text = text; textSize = 15f; setTextColor(ochre); setPadding(0, dp(6), 0, dp(6)) }, 1) }
+    private fun note(text: String) { col.addView(TextView(this).apply { this.text = text; textSize = 15f; setTextColor(fail); setPadding(0, dp(6), 0, dp(6)) }, 1) }
     private fun space(h: Int) = col.addView(View(this), LinearLayout.LayoutParams(MATCH_PARENT, dp(h)))
 
     // A setup step: what it is, whether it's done, why; tap to fix.
     private fun step(title: String, done: Boolean, why: String, fix: (() -> Unit)? = null) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = GradientDrawable().apply { setColor(paper); cornerRadius = dp(12).toFloat() }
+            background = GradientDrawable().apply { setColor(surface); cornerRadius = dp(10).toFloat() }
             if (fix != null && !done) setOnClickListener { fix() }
         }
-        row.addView(TextView(this).apply {
-            text = (if (done) "✓  " else "○  ") + title + if (fix != null && !done) "  →" else ""
-            textSize = 17f; setTextColor(if (done) ink else ochre)
+        // Title on the left; on the right "Done" in indigo, or what to do next.
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(TextView(this).apply { text = title; textSize = 15f; typeface = semibold; setTextColor(ink) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        top.addView(TextView(this).apply {
+            text = if (done) "Done" else if (fix != null) "Set up  →" else "To do"
+            textSize = 13.5f; typeface = semibold; setTextColor(if (done) accentText else ink2)
         })
-        row.addView(TextView(this).apply { text = why; textSize = 14f; setTextColor(ink); alpha = 0.7f })
+        row.addView(top)
+        if (!done) row.addView(TextView(this).apply { text = why; textSize = 13.5f; typeface = regular; setTextColor(ink2); setPadding(0, dp(4), 0, 0) })
+        row.contentDescription = title + if (done) ", done" else ", not done. $why"
         col.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
     }
 
     private fun field(value: String, hint: String = "", password: Boolean = false, save: (String) -> Unit): EditText {
         val e = EditText(this).apply {
-            setText(value); this.hint = hint; textSize = 16f; setTextColor(ink); setSingleLine()
+            setText(value); this.hint = hint; textSize = 15f; typeface = regular; setTextColor(ink); setHintTextColor(ink2); setSingleLine()
+            setPadding(dp(14), dp(12), dp(14), dp(12)); minHeight = dp(48)
+            background = GradientDrawable().apply { setColor(surface2); cornerRadius = dp(10).toFloat() }
             if (password) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setOnFocusChangeListener { _, has -> if (!has) save(text.toString()) }
         }
-        col.addView(e, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+        col.addView(e, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
         fields.add(e to save)
         return e
     }
@@ -198,7 +217,7 @@ class SettingsActivity : Activity() {
         // Each button needs its own view id, or the group can't untick the others.
         val b = RadioButton(this).apply {
             this.id = View.generateViewId()
-            text = label; textSize = 16f; setTextColor(ink); buttonTintList = android.content.res.ColorStateList.valueOf(ochre)
+            text = label; textSize = 15f; typeface = regular; setTextColor(ink); buttonTintList = android.content.res.ColorStateList.valueOf(accent)
             tag = id; minHeight = dp(44)
             setOnClickListener { pick() }
         }
@@ -208,12 +227,10 @@ class SettingsActivity : Activity() {
 
     private fun button(text: String, primary: Boolean = false, go: () -> Unit) {
         col.addView(Button(this).apply {
-            this.text = text; isAllCaps = false; textSize = 16f; gravity = Gravity.CENTER
-            setTextColor(if (primary) paper else ink)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat()
-                if (primary) setColor(ink) else { setColor(0); setStroke(dp(1), ink) }
-            }
+            this.text = text; isAllCaps = false; textSize = 15f; typeface = semibold; gravity = Gravity.CENTER
+            stateListAnimator = null; elevation = 0f
+            setTextColor(if (primary) onAccent else ink)
+            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(if (primary) accent else surface2) }
             setOnClickListener { go() }
         }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
     }

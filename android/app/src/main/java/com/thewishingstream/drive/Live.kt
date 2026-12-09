@@ -12,7 +12,7 @@ object Live {
     @Volatile var state = State.IDLE; private set
     // Listening hands-free, waiting for its name (shown differently).
     @Volatile var waitingForName = false; private set
-    // How loud the microphone is right now, 0 to 1 (above the background), for the orb.
+    // How loud the microphone is right now, 0 to 1 (above the background), for the wave.
     @Volatile var level = 0f
     // The drive screen is in front. Android lets the app open Maps or Spotify
     // then even without "display over other apps".
