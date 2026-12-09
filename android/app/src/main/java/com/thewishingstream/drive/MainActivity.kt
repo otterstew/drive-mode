@@ -5,17 +5,36 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 
-// The drive screen: the wave and nothing else.
+// The drive screen: the wave, and while the mic is on a quiet reminder at the
+// bottom of how to stop it (Stewart, 9 Dec 2026: "I'm going to need a reminder
+// how to get it to stop listening"): a Stop listening button, and the spoken
+// way under it. Nothing else has words.
 //   tap         talk (or send what it heard, or stop it talking)
 //   long press  settings
 // It opens Settings by itself until the key, the microphone and the other
 // permissions are in place.
 class MainActivity : Activity() {
     private lateinit var orb: Wave
-    private val redraw = { orb.invalidate() }
+    private lateinit var stopHint: LinearLayout
+    private lateinit var sayHint: TextView
+    private val redraw = { orb.invalidate(); showStop() }
+    private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    // Shown whenever the mic is on or it is busy; gone when it is off.
+    private fun showStop() {
+        stopHint.visibility = if (Live.state == State.IDLE) View.GONE else View.VISIBLE
+        sayHint.text = "or say \u201C" + Prefs(this).wakeName + ", stop listening\u201D"
+    }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -25,7 +44,29 @@ class MainActivity : Activity() {
         orb.setOnClickListener { tap() }
         orb.setOnLongClickListener { startActivity(Intent(this, SettingsActivity::class.java)); true }
         orb.contentDescription = "Talk to drive mode"
-        setContentView(orb)
+        val semibold = resources.getFont(R.font.sora_semibold)
+        val stop = TextView(this).apply {
+            text = "Stop listening"; textSize = 15f; typeface = semibold; setTextColor(getColor(R.color.ink2))
+            gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(22), 0, dp(22), 0)
+            background = GradientDrawable().apply { setColor(getColor(R.color.surface2)); cornerRadius = dp(24).toFloat() }
+            isClickable = true; isFocusable = true
+            setOnClickListener { startService(Intent(this@MainActivity, DriveService::class.java).setAction(DriveService.STOP)) }
+        }
+        sayHint = TextView(this).apply {
+            textSize = 13f; typeface = resources.getFont(R.font.sora_regular); setTextColor(getColor(R.color.ink3))
+            gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0)
+        }
+        stopHint = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            addView(stop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(sayHint)
+        }
+        setContentView(FrameLayout(this).apply {
+            addView(orb)
+            addView(stopHint, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(40) })
+        })
+        showStop()
         handle(intent)
     }
 
@@ -34,7 +75,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Live.screenVisible = true
-        Live.listen(redraw); orb.invalidate()
+        Live.listen(redraw); orb.invalidate(); showStop()
         if (!SettingsActivity.ready(this)) startActivity(Intent(this, SettingsActivity::class.java))
         Steps.syncSoon(this)
     }

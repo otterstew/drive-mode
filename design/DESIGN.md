@@ -83,7 +83,8 @@ column of rows.
 ## Words
 
 British English, sentence case, plain verbs. Dates: "Wednesday 9 Dec" on the
-dateline, "7 Dec 2026" in full. No words on the Android drive screen.
+dateline, "7 Dec 2026" in full. No words on the Android drive screen except the
+stop reminder while the mic is on.
 
 ## Never
 
@@ -122,5 +123,10 @@ Notes' teal on one side and Health's sunrise on the other.
 
 ## Changelog
 
+- v1.0.1, 9 Dec 2026: while the mic is on, the Android drive screen shows a
+  quiet "Stop listening" button near the bottom (ink-2 on surface-2, pill,
+  48dp) with "or say “Jarvis, stop listening”" under it in ink-3. These are
+  the only words on the drive screen, and they're gone when it's off
+  (his ask: a reminder of how to stop it).
 - v1.0, 9 Dec 2026: created. Web page and Android 1.9 restyled, with a new
   icon (adaptive, themed and notification).
