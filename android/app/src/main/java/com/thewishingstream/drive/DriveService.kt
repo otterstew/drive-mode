@@ -341,6 +341,9 @@ class DriveService : Service() {
             for (i in 0 until actions.length()) act(actions.getJSONObject(i))
         }
 
+        // "Jarvis, stop listening" (9 Dec 2026): the mic goes off completely,
+        // as if he'd tapped Stop in the notification. The notes are written up.
+        if (r.optBoolean("stop")) { addressedAt = 0; shutDown(); return }
         if (r.optBoolean("end")) { addressedAt = 0; Live.set(State.IDLE); finishSession() }
     }
 
