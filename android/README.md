@@ -11,3 +11,16 @@ Build (on the Mac whose debug key is registered with Spotify):
     JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew assembleDebug
 
 The APK is app/build/outputs/apk/debug/app-debug.apk.
+
+## Steps for Health (1.8)
+
+Reads the phone's daily step totals from Health Connect (the last 7 days, steps
+only) and sends them to the Health app's function (`/health/steps`) with Health's
+own key. The key arrives as `drivemode://health?k=…` from Health's Settings on the
+phone. It sends when the app opens and every 3 hours where Android allows
+background reads (Settings → Steps for Health → Allow steps). `Steps.kt` holds it all;
+`StepsRationaleActivity` is the "why" screen Health Connect requires.
+
+Built with Health Connect client 1.1.0, WorkManager 2.10.0 and coroutines 1.9.0.
+Health Connect 1.1.0 needs compileSdk 36 (targetSdk stays 35, so nothing changes at
+run time); Gradle installs the SDK 36 platform itself the first time.

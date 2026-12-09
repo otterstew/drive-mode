@@ -9,10 +9,14 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Lets it open Google Maps while Spotify or Maps is in front. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Steps for the Health app: daily totals only, from Health Connect. -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <queries>
         <package android:name="com.spotify.music" />
         <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.google.android.apps.healthdata" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
@@ -49,6 +53,27 @@
             android:name=".SettingsActivity"
             android:exported="false"
             android:label="Settings" />
+
+        <!-- Health Connect shows why steps are read. Android 13 and before: -->
+        <activity
+            android:name=".StepsRationaleActivity"
+            android:exported="true"
+            android:label="Steps for Health">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <!-- Android 14 and after: -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:targetActivity=".StepsRationaleActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <service
             android:name=".DriveService"

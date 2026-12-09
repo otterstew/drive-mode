@@ -19,6 +19,10 @@ class Prefs(ctx: Context) {
     var listenMins: Long get() = p.getLong("listenMins", 30); set(v) = p.edit().putLong("listenMins", v).apply()
     var volume: Float get() = p.getFloat("volume", 0.6f); set(v) = p.edit().putFloat("volume", v).apply()
 
+    // Health (health.thewishingstream.com): its own key, passed from its Settings page; steps go there.
+    var healthKey: String get() = str("healthKey", ""); set(v) = put("healthKey", v.trim())
+    var stepsSentAt: Long get() = p.getLong("stepsSentAt", 0); set(v) = p.edit().putLong("stepsSentAt", v).apply()
+
     var spotifyClientId: String get() = str("spClient", ""); set(v) = put("spClient", v.trim())
     var spotifyAccess: String get() = str("spAccess", ""); set(v) = put("spAccess", v)
     var spotifyRefresh: String get() = str("spRefresh", ""); set(v) = put("spRefresh", v)

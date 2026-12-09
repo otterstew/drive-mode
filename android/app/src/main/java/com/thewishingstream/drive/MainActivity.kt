@@ -36,6 +36,7 @@ class MainActivity : Activity() {
         Live.screenVisible = true
         Live.listen(redraw); orb.invalidate()
         if (!SettingsActivity.ready(this)) startActivity(Intent(this, SettingsActivity::class.java))
+        Steps.syncSoon(this)
     }
 
     override fun onPause() { Live.screenVisible = false; Live.unlisten(redraw); super.onPause() }
@@ -48,8 +49,9 @@ class MainActivity : Activity() {
         DriveService.tap(this)
     }
 
-    // drivemode://key?k=...   from the QR code on the Mac
-    // drivemode://callback    Spotify sign-in coming back
+    // drivemode://key?k=...     from the QR code on the Mac
+    // drivemode://health?k=...  Health's key, from Health's Settings on this phone (for steps)
+    // drivemode://callback      Spotify sign-in coming back
     private fun handle(i: Intent?) {
         // Debug builds only: pass a test recording to the service (emulator testing).
         i?.getStringExtra("testWav")?.let { wav ->
@@ -64,6 +66,12 @@ class MainActivity : Activity() {
             "key" -> uri.getQueryParameter("k")?.takeIf { it.isNotBlank() }?.let {
                 Prefs(this).key = it
                 Toast.makeText(this, "Drive key saved", Toast.LENGTH_SHORT).show()
+            }
+            "health" -> uri.getQueryParameter("k")?.takeIf { it.isNotBlank() }?.let {
+                Prefs(this).healthKey = it
+                Steps.schedule(this)
+                Toast.makeText(this, "Health key saved. Allow steps in Settings.", Toast.LENGTH_LONG).show()
+                startActivity(Intent(this, SettingsActivity::class.java))
             }
             "callback" -> {
                 val code = uri.getQueryParameter("code")
