@@ -1,4 +1,8 @@
-# Wave — Drive mode's design language
+# Wave — Murmur's design language
+
+Murmur was called Drive mode until 9 Dec 2026. The repo, the Android package
+(com.thewishingstream.drive) and the drivemode:// links keep the old name, so
+that updates still install over the old app.
 
 **What it is for.** A voice assistant you glance at while driving. Later it
 might become a home hub, or something you talk to while walking. The drive
@@ -123,6 +127,9 @@ Notes' teal on one side and Health's sunrise on the other.
 
 ## Changelog
 
+- v1.0.2, 9 Dec 2026: the app is renamed Murmur (his choice, from Wren, Hum,
+  Murmur, or keeping Drive). Settings ends with the version, e.g. "Murmur 1.10
+  (14)", in ink-2. Android 1.10.
 - v1.0.1, 9 Dec 2026: while the mic is on, the Android drive screen shows a
   quiet "Stop listening" button near the bottom (ink-2 on surface-2, pill,
   48dp) with "or say “Jarvis, stop listening”" under it in ink-3. These are

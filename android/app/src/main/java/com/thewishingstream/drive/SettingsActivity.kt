@@ -66,11 +66,11 @@ class SettingsActivity : Activity() {
         col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(28), dp(20), dp(40)) }
         setContentView(ScrollView(this).apply { addView(col) })
 
-        heading("Drive mode", 30)
+        heading("Murmur", 30)
         if (intent.getBooleanExtra("locked", false) && prefs.key.isNotBlank()) note("The server didn't accept the drive key. Scan the QR code on the Mac again.")
 
         heading("Set up", 22)
-        step("Drive key", prefs.key.isNotBlank(), "Scan the QR code on the Mac, or paste the key here.")
+        step("Key", prefs.key.isNotBlank(), "Scan the QR code on the Mac, or paste the key here.")
         val key = field(prefs.key, password = true) { prefs.key = it.trim() }
         step("Microphone", granted(Manifest.permission.RECORD_AUDIO), "So it can hear you.") {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
@@ -115,16 +115,23 @@ class SettingsActivity : Activity() {
                 override fun onStopTrackingTouch(s: SeekBar) {}
             })
         }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
-        button("Play a sample") { saveFields(); if (prefs.key.isBlank()) say("Add the drive key first.") else sample() }
+        button("Play a sample") { saveFields(); if (prefs.key.isBlank()) say("Add the key first.") else sample() }
 
         space(24)
         button("Done", primary = true) { saveFields(); prefs.key = key.text.toString().trim(); finish() }
+        // The version, so he can tell which build is installed (9 Dec 2026).
+        space(20)
+        val v = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
+        col.addView(TextView(this).apply {
+            text = "Murmur " + (v?.versionName ?: "") + (v?.let { " (" + it.longVersionCode + ")" } ?: "")
+            textSize = 13f; typeface = regular; setTextColor(ink2); gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
     // Steps go to the Health app. Three steps of its own: Health's key, Health Connect, then
     // the permission. Whether it's granted needs a blocking call, so that row fills in after.
     private fun steps() {
-        step("Health key", prefs.healthKey.isNotBlank(), "Open health.thewishingstream.com in Chrome on this phone, then Settings → “Send key to the Drive app”.")
+        step("Health key", prefs.healthKey.isNotBlank(), "Open health.thewishingstream.com in Chrome on this phone, then Settings, and tap the button that sends the key to this app.")
         if (!Steps.available(this)) {
             step("Health Connect", false, "Android's store for steps. Install or update it from the Play Store.") {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.healthdata")))
@@ -143,9 +150,9 @@ class SettingsActivity : Activity() {
                 // background is a second, optional switch: some phones leave it out of the
                 // permission box, which used to keep this row from ever showing Done.
                 val allowed = Steps.READ in granted
-                step("Allow steps", allowed, "Reads your daily step totals. Tap, then allow Steps for Drive.") { askSteps() }
+                step("Allow steps", allowed, "Reads your daily step totals. Tap, then allow Steps for Murmur.") { askSteps() }
                 if (allowed && bg) step("Every few hours", Steps.BACKGROUND in granted,
-                    "Optional. Sends steps without opening Drive. Tap, then turn on “Access data in the background”.") { openHealthConnect() }
+                    "Optional. Sends steps without opening Murmur. Tap, then turn on “Access data in the background”.") { openHealthConnect() }
                 val sent = prefs.stepsSentAt
                 label(if (sent == 0L) "Not sent yet" else "Last sent " + android.text.format.DateUtils.getRelativeTimeSpanString(sent))
                 button("Send steps now") {
@@ -178,7 +185,7 @@ class SettingsActivity : Activity() {
             val ok = Steps.READ in Steps.granted(this)
             runOnUiThread {
                 if (ok) say("Steps allowed. Tap “Send steps now”.")
-                else if (quick) { say("Android didn't show the box, so here's Health Connect: allow Steps for Drive."); openHealthConnect() }
+                else if (quick) { say("Android didn't show the box, so here's Health Connect: allow Steps for Murmur."); openHealthConnect() }
                 else say("Steps weren't allowed. Tap Allow steps to try again.")
             }
         }.start()
@@ -188,7 +195,7 @@ class SettingsActivity : Activity() {
         for (i in Steps.manageIntents(this)) {
             try { startActivity(i); return } catch (e: Exception) { }
         }
-        say("Open Health Connect, then App permissions → Drive, and allow Steps.")
+        say("Open Health Connect, then App permissions → Murmur, and allow Steps.")
     }
 
     // ---------- Pieces ----------

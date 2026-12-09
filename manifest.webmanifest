@@ -1,6 +1,6 @@
 {
-  "name": "Drive mode",
-  "short_name": "Drive",
+  "name": "Murmur",
+  "short_name": "Murmur",
   "description": "Talk to Claude in the car and hear short answers; notes go to Open Brain.",
   "start_url": "/",
   "scope": "/",

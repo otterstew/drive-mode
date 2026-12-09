@@ -395,7 +395,7 @@ class DriveService : Service() {
         // "display over other apps" permission (asked for in Settings). With
         // the drive screen in front it needs nothing.
         if (!canOpenApps()) {
-            outcome("Maps: could not open directions to $dest, because the app isn't allowed to open other apps from the background. Tell him to allow it in Drive's settings.")
+            outcome("Maps: could not open directions to $dest, because the app isn't allowed to open other apps from the background. Tell him to allow it in Murmur's settings.")
             Chime.problem(); return false
         }
         return try {
@@ -489,7 +489,7 @@ class DriveService : Service() {
         return Notification.Builder(this, "drive")
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(getColor(R.color.accent))
-            .setContentTitle("Drive mode is listening")
+            .setContentTitle("Murmur is listening")
             .setContentText("Say “${prefs.wakeName}”, or tap to open")
             .setContentIntent(open)
             .setOngoing(true)

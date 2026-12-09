@@ -1,4 +1,7 @@
-# Drive mode for Android
+# Murmur (was Drive mode) for Android
+
+The app's name on the phone is Murmur since 1.10 (9 Dec 2026); the package id
+stays com.thewishingstream.drive so it updates in place.
 
 The native app: listens in the background (a foreground service), plays
 Spotify through Spotify's App Remote without bringing Spotify to the front,

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Drive</title>
+<title>Murmur</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -16,7 +16,7 @@
 <style>
 /*WAVE*/
 
-/* ── Drive mode, in Wave (9 Dec 2026) ── */
+/* ── Murmur (was Drive mode), in Wave (9 Dec 2026) ── */
 html,body{height:100%}
 body{display:flex; flex-direction:column; min-height:100dvh}
 [hidden]{display:none !important}
@@ -46,9 +46,9 @@ em{font-style:normal; color:var(--accent-text)}
 <section class="w-gate" id="gate" hidden>
   <div class="w-gate__inner">
     <div class="w-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-    <h1 class="w-display">Drive</h1>
+    <h1 class="w-display">Murmur</h1>
     <p class="w-lede">Paste your drive key to start. You only do this once on each phone.</p>
-    <input class="w-field" id="gateKey" type="password" autocomplete="off" placeholder="Drive key" aria-label="Drive key">
+    <input class="w-field" id="gateKey" type="password" autocomplete="off" placeholder="Key" aria-label="Key">
     <button class="w-btn w-btn--primary w-btn--block" id="gateGo">Unlock drive mode</button>
     <p class="w-meta" id="gateMsg"></p>
   </div>
@@ -57,7 +57,7 @@ em{font-style:normal; color:var(--accent-text)}
 <div class="w-micline" id="micline" hidden></div>
 <header class="w-bar" id="bar" hidden>
   <a class="w-home" href="https://openbrain.thewishingstream.com/" aria-label="Back to Notes"><b>N</b>Notes</a>
-  <a class="w-title" href="./">Drive</a>
+  <a class="w-title" href="./">Murmur</a>
   <span class="w-bar__spacer"></span>
   <button class="w-iconbtn" id="openSettings" aria-label="Settings"><i class="ph ph-gear-six"></i></button>
 </header>
@@ -193,7 +193,7 @@ $('forget').onclick = () => { store.del('key'); lock('Key forgotten on this phon
 
 function dateline() {
   const d = new Date();
-  $('dateline').textContent = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }) + ' · Drive mode';
+  $('dateline').textContent = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }) + ' · Murmur';
 }
 
 // ---------- Session (kept in this phone so a trip to Maps doesn't lose it) ----------
@@ -371,7 +371,7 @@ function onFrame(samples) {
 async function listen(tapped = false) {
   hush();
   try { await openMic(); if (mic.ctx.state === 'suspended') await mic.ctx.resume(); }
-  catch { $('said').textContent = 'Drive mode needs the microphone. Allow it in Chrome\'s site settings.'; setState('idle'); return; }
+  catch { $('said').textContent = 'Murmur needs the microphone. Allow it in Chrome\'s site settings.'; setState('idle'); return; }
   recState = { began: performance.now(), floor: 0, spoke: false, lastLoud: 0, chunks: [], rate: mic.ctx.sampleRate, tapped };
   waitingForName = !tapped && afterAnswer() === 'name';
   setState('listening', waitingForName ? 'Say \u201C' + escapeHtml(wakeName()) + '\u201D <em>to talk</em>' : undefined); $('heard').textContent = '';

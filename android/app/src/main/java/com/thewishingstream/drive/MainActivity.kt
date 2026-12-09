@@ -43,7 +43,7 @@ class MainActivity : Activity() {
         orb.isHapticFeedbackEnabled = true
         orb.setOnClickListener { tap() }
         orb.setOnLongClickListener { startActivity(Intent(this, SettingsActivity::class.java)); true }
-        orb.contentDescription = "Talk to drive mode"
+        orb.contentDescription = "Talk to Murmur"
         val semibold = resources.getFont(R.font.sora_semibold)
         val stop = TextView(this).apply {
             text = "Stop listening"; textSize = 15f; typeface = semibold; setTextColor(getColor(R.color.ink2))
@@ -106,7 +106,7 @@ class MainActivity : Activity() {
         when (uri.host) {
             "key" -> uri.getQueryParameter("k")?.takeIf { it.isNotBlank() }?.let {
                 Prefs(this).key = it
-                Toast.makeText(this, "Drive key saved", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Key saved", Toast.LENGTH_SHORT).show()
             }
             "health" -> uri.getQueryParameter("k")?.takeIf { it.isNotBlank() }?.let {
                 Prefs(this).healthKey = it

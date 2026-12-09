@@ -110,7 +110,7 @@ object Steps {
     /** Read and send. Returns how many days went, or throws with a message worth showing. */
     suspend fun sync(ctx: Context): Int {
         val prefs = Prefs(ctx)
-        if (prefs.healthKey.isBlank()) throw Exception("Open Health's Settings on this phone and tap “Send key to the Drive app”.")
+        if (prefs.healthKey.isBlank()) throw Exception("Open Health's Settings on this phone and tap the button that sends the key to this app (Murmur).")
         if (!available(ctx)) throw Exception("Health Connect isn't on this phone.")
         if (READ !in client(ctx).permissionController.getGrantedPermissions()) throw Exception("Allow steps first.")
         val days = read(ctx)

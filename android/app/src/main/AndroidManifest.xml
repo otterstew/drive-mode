@@ -24,7 +24,7 @@
     </queries>
 
     <application
-        android:label="Drive"
+        android:label="Murmur"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Drive"
