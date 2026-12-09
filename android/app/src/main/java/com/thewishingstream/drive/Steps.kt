@@ -8,6 +8,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -79,6 +80,30 @@ object Steps {
             val steps = r.result[StepsRecord.COUNT_TOTAL] ?: continue
             out.put(JSONObject().put("date", r.startTime.toLocalDate().toString()).put("steps", steps))
         }
+        if (out.length() > 0) return out
+        // Totals only count apps on Health Connect's "data sources and priority" list, and an app
+        // that has just been allowed (Samsung Health, here) may not be on it yet. So when the totals
+        // come back empty, add up the records themselves: per day and app, then the app with most.
+        return fromRecords(ctx, start, today.plusDays(1).atStartOfDay())
+    }
+
+    private suspend fun fromRecords(ctx: Context, start: java.time.LocalDateTime, end: java.time.LocalDateTime): JSONArray {
+        val zone = java.time.ZoneId.systemDefault()
+        val byDayApp = HashMap<Pair<LocalDate, String>, Long>()
+        var token: String? = null
+        var pages = 0
+        do {
+            val res = client(ctx).readRecords(ReadRecordsRequest(StepsRecord::class, TimeRangeFilter.between(start, end), pageSize = 1000, pageToken = token))
+            for (r in res.records) {
+                val k = r.startTime.atZone(zone).toLocalDate() to r.metadata.dataOrigin.packageName
+                byDayApp[k] = (byDayApp[k] ?: 0L) + r.count
+            }
+            token = res.pageToken
+        } while (token != null && ++pages < 20)
+        val best = java.util.TreeMap<LocalDate, Long>()
+        for ((k, n) in byDayApp) if (n > (best[k.first] ?: -1L)) best[k.first] = n
+        val out = JSONArray()
+        for ((d, n) in best) out.put(JSONObject().put("date", d.toString()).put("steps", n))
         return out
     }
 
