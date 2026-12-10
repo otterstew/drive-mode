@@ -124,7 +124,7 @@ object Spotify {
     // Spotify was opened (it is now in front of the drive screen).
     private fun wake(ctx: Context, uri: String?): Boolean {
         val canOpen = Live.screenVisible || android.provider.Settings.canDrawOverlays(ctx)
-        if (!canOpen) throw Exception("Spotify is closed and Drive isn't allowed to open apps from the background (Drive's settings: display over other apps)")
+        if (!canOpen) throw Exception("Spotify is closed and Murmur isn't allowed to open apps from the background (Murmur's settings: display over other apps)")
         val open = (uri?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)).setPackage(PACKAGE) }
             ?: ctx.packageManager.getLaunchIntentForPackage(PACKAGE))
             ?: throw Exception("Spotify isn't installed")

@@ -8,6 +8,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -53,6 +54,16 @@ object Steps {
     /** The system screen that asks for the permissions (Activity here is a plain Activity, so no result contract). */
     fun askIntent(ctx: Context): Intent = PermissionController.createRequestPermissionResultContract().createIntent(ctx, wanted(ctx))
 
+    /** Health Connect's own page for this app, best first. Android stops showing the
+     *  permission box once it has been answered (or dismissed) twice, and some phones
+     *  never show the background switch in it; this page always has both switches. */
+    fun manageIntents(ctx: Context): List<Intent> = buildList {
+        if (android.os.Build.VERSION.SDK_INT >= 34)
+            add(Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS").putExtra(Intent.EXTRA_PACKAGE_NAME, ctx.packageName))
+        add(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+        add(Intent("android.health.connect.action.HEALTH_HOME_SETTINGS"))
+    }
+
     /** The last week's daily step totals, oldest first. */
     suspend fun read(ctx: Context): JSONArray {
         val today = LocalDate.now()
@@ -69,16 +80,43 @@ object Steps {
             val steps = r.result[StepsRecord.COUNT_TOTAL] ?: continue
             out.put(JSONObject().put("date", r.startTime.toLocalDate().toString()).put("steps", steps))
         }
+        if (out.length() > 0) return out
+        // Totals only count apps on Health Connect's "data sources and priority" list, and an app
+        // that has just been allowed (Samsung Health, here) may not be on it yet. So when the totals
+        // come back empty, add up the records themselves: per day and app, then the app with most.
+        return fromRecords(ctx, start, today.plusDays(1).atStartOfDay())
+    }
+
+    private suspend fun fromRecords(ctx: Context, start: java.time.LocalDateTime, end: java.time.LocalDateTime): JSONArray {
+        val zone = java.time.ZoneId.systemDefault()
+        val byDayApp = HashMap<Pair<LocalDate, String>, Long>()
+        var token: String? = null
+        var pages = 0
+        do {
+            val res = client(ctx).readRecords(ReadRecordsRequest(StepsRecord::class, TimeRangeFilter.between(start, end), pageSize = 1000, pageToken = token))
+            for (r in res.records) {
+                val k = r.startTime.atZone(zone).toLocalDate() to r.metadata.dataOrigin.packageName
+                byDayApp[k] = (byDayApp[k] ?: 0L) + r.count
+            }
+            token = res.pageToken
+        } while (token != null && ++pages < 20)
+        val best = java.util.TreeMap<LocalDate, Long>()
+        for ((k, n) in byDayApp) if (n > (best[k.first] ?: -1L)) best[k.first] = n
+        val out = JSONArray()
+        for ((d, n) in best) out.put(JSONObject().put("date", d.toString()).put("steps", n))
         return out
     }
 
     /** Read and send. Returns how many days went, or throws with a message worth showing. */
     suspend fun sync(ctx: Context): Int {
         val prefs = Prefs(ctx)
-        if (prefs.healthKey.isBlank()) throw Exception("Open Health's Settings on this phone and tap “Send key to the Drive app”.")
+        if (prefs.healthKey.isBlank()) throw Exception("Open Health's Settings on this phone and tap the button that sends the key to this app (Murmur).")
         if (!available(ctx)) throw Exception("Health Connect isn't on this phone.")
         if (READ !in client(ctx).permissionController.getGrantedPermissions()) throw Exception("Allow steps first.")
         val days = read(ctx)
+        // Health Connect only holds steps that another app (Google Fit, Samsung Health, Fitbit)
+        // writes there. With none, say so here rather than send an empty list.
+        if (days.length() == 0) throw Exception("Health Connect has no steps for the last week. In Health Connect, let your step-counting app (Google Fit, Samsung Health or Fitbit) write Steps, then try again.")
         post(prefs.healthKey, JSONObject().put("days", days).put("source", "health-connect"))
         prefs.stepsSentAt = System.currentTimeMillis()
         return days.length()
@@ -93,7 +131,11 @@ object Steps {
         c.outputStream.use { it.write(body.toString().toByteArray()) }
         val code = c.responseCode
         if (code == 401) throw Exception("Health didn't accept the key. Send it again from Health's Settings.")
-        if (code >= 400) throw Exception("Health answered $code.")
+        if (code >= 400) {
+            // Health says what was wrong in {"error": "..."}; show that rather than a bare code.
+            val why = runCatching { JSONObject(c.errorStream.bufferedReader().use { it.readText() }).optString("error") }.getOrNull()
+            throw Exception(if (why.isNullOrBlank()) "Health answered $code." else "Health said: $why")
+        }
     }
 
     /** Every 3 hours while the phone has a connection. Only does anything once steps are allowed. */
