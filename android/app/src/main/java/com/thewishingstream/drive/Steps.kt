@@ -6,6 +6,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -30,12 +31,18 @@ import java.util.concurrent.TimeUnit
 // last week's daily totals and sends them to the health function, which keeps
 // one row a day. Nothing else is read: steps only, and only the totals.
 //
+// Since 1.11 it also sends workouts (Health Connect exercise sessions: when,
+// how long, what kind, the app that wrote it and its title), so iFit classes
+// reach Health without typing. Health decides which apps' workouts count.
+//
 // It sends when the app is opened, from Settings ("Send steps now"), and every
 // few hours in the background where Android allows background reads.
 object Steps {
     private const val HEALTH = "https://uftlxeahciewiitclkbu.functions.supabase.co/health/steps"
+    private const val HEALTH_EXERCISE = "https://uftlxeahciewiitclkbu.functions.supabase.co/health/exercise"
     private const val DAYS = 7L
     val READ = HealthPermission.getReadPermission(StepsRecord::class)
+    val EXERCISE = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     const val BACKGROUND = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
 
     fun available(ctx: Context) = HealthConnectClient.getSdkStatus(ctx) == HealthConnectClient.SDK_AVAILABLE
@@ -44,8 +51,8 @@ object Steps {
     fun canReadInBackground(ctx: Context) = available(ctx) &&
         client(ctx).features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
 
-    /** The permissions to ask for: steps, and background reading where the phone has it. */
-    fun wanted(ctx: Context) = if (canReadInBackground(ctx)) setOf(READ, BACKGROUND) else setOf(READ)
+    /** The permissions to ask for: steps, workouts, and background reading where the phone has it. */
+    fun wanted(ctx: Context) = if (canReadInBackground(ctx)) setOf(READ, EXERCISE, BACKGROUND) else setOf(READ, EXERCISE)
 
     /** Blocking: call off the main thread. */
     fun granted(ctx: Context): Set<String> = if (!available(ctx)) emptySet() else
@@ -107,6 +114,44 @@ object Steps {
         return out
     }
 
+    /** The last week's workouts, as Health Connect has them. */
+    suspend fun workouts(ctx: Context): JSONArray {
+        val zone = java.time.ZoneId.systemDefault()
+        val start = LocalDate.now().minusDays(DAYS - 1).atStartOfDay()
+        val end = LocalDate.now().plusDays(1).atStartOfDay()
+        val out = JSONArray()
+        var token: String? = null
+        var pages = 0
+        do {
+            val res = client(ctx).readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, TimeRangeFilter.between(start, end), pageSize = 200, pageToken = token))
+            for (r in res.records) {
+                val offset = r.startZoneOffset
+                val local = if (offset != null) r.startTime.atOffset(offset).toLocalDate() else r.startTime.atZone(zone).toLocalDate()
+                out.put(JSONObject()
+                    .put("id", r.metadata.id)
+                    .put("date", local.toString())
+                    .put("start", r.startTime.toString())
+                    .put("end", r.endTime.toString())
+                    .put("type", r.exerciseType)
+                    .put("title", r.title ?: "")
+                    .put("app", r.metadata.dataOrigin.packageName))
+            }
+            token = res.pageToken
+        } while (token != null && ++pages < 10)
+        return out
+    }
+
+    /** Workouts, if allowed. Returns how many Health wrote into the Journal. */
+    suspend fun syncWorkouts(ctx: Context): Int {
+        val prefs = Prefs(ctx)
+        if (prefs.healthKey.isBlank() || !available(ctx)) return 0
+        if (EXERCISE !in client(ctx).permissionController.getGrantedPermissions()) return 0
+        val sessions = workouts(ctx)
+        if (sessions.length() == 0) return 0
+        val answer = post(prefs.healthKey, JSONObject().put("sessions", sessions), HEALTH_EXERCISE)
+        return runCatching { JSONObject(answer).optJSONArray("added")?.length() ?: 0 }.getOrDefault(0)
+    }
+
     /** Read and send. Returns how many days went, or throws with a message worth showing. */
     suspend fun sync(ctx: Context): Int {
         val prefs = Prefs(ctx)
@@ -119,11 +164,12 @@ object Steps {
         if (days.length() == 0) throw Exception("Health Connect has no steps for the last week. In Health Connect, let your step-counting app (Google Fit, Samsung Health or Fitbit) write Steps, then try again.")
         post(prefs.healthKey, JSONObject().put("days", days).put("source", "health-connect"))
         prefs.stepsSentAt = System.currentTimeMillis()
+        runCatching { syncWorkouts(ctx) } // steps went; a workout problem shows on "Send workouts now"
         return days.length()
     }
 
-    private fun post(key: String, body: JSONObject) {
-        val c = URL(HEALTH).openConnection() as HttpURLConnection
+    private fun post(key: String, body: JSONObject, url: String = HEALTH): String {
+        val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 20000
         c.requestMethod = "POST"; c.doOutput = true
         c.setRequestProperty("x-health-key", key)
@@ -136,6 +182,7 @@ object Steps {
             val why = runCatching { JSONObject(c.errorStream.bufferedReader().use { it.readText() }).optString("error") }.getOrNull()
             throw Exception(if (why.isNullOrBlank()) "Health answered $code." else "Health said: $why")
         }
+        return c.inputStream.bufferedReader().use { it.readText() }
     }
 
     /** Every 3 hours while the phone has a connection. Only does anything once steps are allowed. */

@@ -153,11 +153,21 @@ class SettingsActivity : Activity() {
                 step("Allow steps", allowed, "Reads your daily step totals. Tap, then allow Steps for Murmur.") { askSteps() }
                 if (allowed && bg) step("Every few hours", Steps.BACKGROUND in granted,
                     "Optional. Sends steps without opening Murmur. Tap, then turn on “Access data in the background”.") { openHealthConnect() }
+                // Workouts (1.11): iFit and other apps' exercise sessions, for Health's Move ring.
+                if (allowed) step("Allow workouts", Steps.EXERCISE in granted,
+                    "Sends your workouts (iFit classes) to Health. Tap, then allow Exercise for Murmur.") { askSteps() }
                 val sent = prefs.stepsSentAt
                 label(if (sent == 0L) "Not sent yet" else "Last sent " + android.text.format.DateUtils.getRelativeTimeSpanString(sent))
                 button("Send steps now") {
                     Thread {
                         val msg = runCatching { kotlinx.coroutines.runBlocking { Steps.sync(this@SettingsActivity) } }.fold({ "Sent $it days of steps to Health" }, { it.message ?: "Steps didn't send" })
+                        runOnUiThread { say(msg); build() }
+                    }.start()
+                }
+                if (Steps.EXERCISE in granted) button("Send workouts now") {
+                    Thread {
+                        val msg = runCatching { kotlinx.coroutines.runBlocking { Steps.syncWorkouts(this@SettingsActivity) } }
+                            .fold({ if (it == 0) "No new workouts for Health" else "$it new workout" + (if (it == 1) "" else "s") + " added to Health" }, { it.message ?: "Workouts didn't send" })
                         runOnUiThread { say(msg); build() }
                     }.start()
                 }
@@ -182,9 +192,9 @@ class SettingsActivity : Activity() {
         if (code != 7) return
         val quick = System.currentTimeMillis() - askedAt < 1500
         Thread {
-            val ok = Steps.READ in Steps.granted(this)
+            val ok = Steps.granted(this).let { Steps.READ in it || Steps.EXERCISE in it }
             runOnUiThread {
-                if (ok) say("Steps allowed. Tap “Send steps now”.")
+                if (ok) { say("Allowed. Tap “Send steps now”."); build() }
                 else if (quick) { say("Android didn't show the box, so here's Health Connect: allow Steps for Murmur."); openHealthConnect() }
                 else say("Steps weren't allowed. Tap Allow steps to try again.")
             }
@@ -195,7 +205,7 @@ class SettingsActivity : Activity() {
         for (i in Steps.manageIntents(this)) {
             try { startActivity(i); return } catch (e: Exception) { }
         }
-        say("Open Health Connect, then App permissions → Murmur, and allow Steps.")
+        say("Open Health Connect, then App permissions → Murmur, and allow Steps and Exercise.")
     }
 
     // ---------- Pieces ----------
