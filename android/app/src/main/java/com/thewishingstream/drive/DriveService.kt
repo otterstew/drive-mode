@@ -184,7 +184,10 @@ class DriveService : Service() {
             if (!running) break
             if (wav == null) { nextTapped = false; continue }
             val tappedTurn = heardTapped || wav.second
-            if (tappedTurn) Chime.heard()
+            // The two-note "heard you" chime the moment he stops talking, so he
+            // knows it's on it (1.14). Hands-free only when the phone heard the
+            // name, or song lyrics would set it off.
+            if (tappedTurn || lastNamed) Chime.heard()
             nextTapped = false
             interrupted = false
             try { turn(wav.first, tappedTurn); nextTapped = interrupted }
@@ -357,7 +360,8 @@ class DriveService : Service() {
             .put("voice", prefs.voice).put("recent", prefs.recent).put("handsFree", !tapped)
         if (nameRule) body.put("wakeName", prefs.wakeName)
         if (!tapped && lastNamed) body.put("named", true)
-        body.put("actFirst", true)   // 1.13: do commands first, fetch any spoken line afterwards
+        body.put("actFirst", true)
+        body.put("splitVoice", true)   // 1.14: first sentence comes back voiced, the rest is fetched while it plays   // 1.13: do commands first, fetch any spoken line afterwards
         val sent = System.currentTimeMillis()
         val r = Api.call(prefs.key, "/turn", body)
         val heard = r.optString("heard")
@@ -393,7 +397,23 @@ class DriveService : Service() {
             if (line.isNotBlank()) runCatching { Api.call(prefs.key, "/speak", JSONObject().put("text", line).put("voice", prefs.voice)).optString("audio") }
                 .onSuccess { speak(it) }.onFailure { Chime.done() }
         } else {
+            // 1.14 (Stewart, 10 Dec: "faster answers"): the first sentence is
+            // played as soon as it arrives; the other sentences are all asked
+            // for at once, in parallel, and played in order behind it.
+            val parts = r.optJSONArray("restParts") ?: JSONArray().apply { r.optString("rest").takeIf { it.isNotBlank() }?.let { put(it) } }
+            val voice = prefs.voice
+            val later = (0 until parts.length()).map { i ->
+                java.util.concurrent.CompletableFuture.supplyAsync {
+                    runCatching { Api.call(prefs.key, "/speak", JSONObject().put("text", parts.getString(i)).put("voice", voice)).optString("audio") }.getOrDefault("")
+                }
+            }
             speak(r.optString("audio"))
+            for (f in later) {
+                if (hush || !running) break
+                val clip = runCatching { f.get(20, TimeUnit.SECONDS) }.getOrDefault("")
+                if (hush || !running) break
+                speak(clip)
+            }
             for (i in 0 until actions.length()) act(actions.getJSONObject(i))
         }
 
