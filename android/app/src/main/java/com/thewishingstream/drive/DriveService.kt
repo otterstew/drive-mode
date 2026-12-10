@@ -357,6 +357,7 @@ class DriveService : Service() {
             .put("voice", prefs.voice).put("recent", prefs.recent).put("handsFree", !tapped)
         if (nameRule) body.put("wakeName", prefs.wakeName)
         if (!tapped && lastNamed) body.put("named", true)
+        body.put("actFirst", true)   // 1.13: do commands first, fetch any spoken line afterwards
         val sent = System.currentTimeMillis()
         val r = Api.call(prefs.key, "/turn", body)
         val heard = r.optString("heard")
@@ -384,6 +385,13 @@ class DriveService : Service() {
             var ok = true
             for (i in 0 until actions.length()) ok = act(actions.getJSONObject(i)) && ok
             if (ok) Chime.done()
+        } else if (r.optBoolean("speakAfter")) {
+            // 1.13 (Stewart, 10 Dec: "the gap is too long"): do it first, then
+            // say the line, fetched now so the command never waits on the voice.
+            for (i in 0 until actions.length()) act(actions.getJSONObject(i))
+            val line = r.optString("say")
+            if (line.isNotBlank()) runCatching { Api.call(prefs.key, "/speak", JSONObject().put("text", line).put("voice", prefs.voice)).optString("audio") }
+                .onSuccess { speak(it) }.onFailure { Chime.done() }
         } else {
             speak(r.optString("audio"))
             for (i in 0 until actions.length()) act(actions.getJSONObject(i))

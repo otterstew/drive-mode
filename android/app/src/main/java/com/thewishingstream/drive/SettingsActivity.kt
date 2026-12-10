@@ -99,7 +99,7 @@ class SettingsActivity : Activity() {
         label("Listen for its name for")
         choice(listOf("5" to "5 minutes", "30" to "30 minutes", "0" to "Until I stop it"), prefs.listenMins.toString()) { prefs.listenMins = it.toLong() }
         label("Pause before it answers")
-        choice(listOf("1000" to "Short", "1500" to "Normal", "3000" to "Long"), prefs.pauseMs.toString()) { prefs.pauseMs = it.toLong() }
+        choice(listOf("1000" to "Short", "1200" to "Normal", "3000" to "Long"), prefs.pauseMs.toString()) { prefs.pauseMs = it.toLong() }
 
         heading("Voice", 22)
         val voices = RadioGroup(this); col.addView(voices)

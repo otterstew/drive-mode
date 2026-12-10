@@ -20,7 +20,8 @@ class Prefs(ctx: Context) {
     // name: hands-free only when he says the name; keep: the AI guesses; tap: only after a tap
     var afterAnswer: String get() = str("afterAnswer", "name"); set(v) = put("afterAnswer", v)
     var voice: String get() = str("voice", "eleven"); set(v) = put("voice", v)
-    var pauseMs: Long get() = p.getLong("pauseMs", 1500); set(v) = p.edit().putLong("pauseMs", v).apply()
+    // "Normal" was 1.5 s until 1.13; now 1.2 s, so it answers sooner (10 Dec 2026).
+    var pauseMs: Long get() = p.getLong("pauseMs", 1200).let { if (it == 1500L) 1200L else it }; set(v) = p.edit().putLong("pauseMs", v).apply()
     // How long it keeps listening for its name after the last thing said to it. 0: until stopped.
     var listenMins: Long get() = p.getLong("listenMins", 30); set(v) = p.edit().putLong("listenMins", v).apply()
     var volume: Float get() = p.getFloat("volume", 0.6f); set(v) = p.edit().putFloat("volume", v).apply()

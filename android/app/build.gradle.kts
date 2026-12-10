@@ -10,8 +10,8 @@ android {
         applicationId = "com.thewishingstream.drive"
         minSdk = 29
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.12"
+        versionCode = 17
+        versionName = "1.13"
         // Phones only: Vosk ships its engine for emulators and old chips too,
         // which would double the app's size.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
