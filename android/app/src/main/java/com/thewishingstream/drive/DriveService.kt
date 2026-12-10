@@ -107,6 +107,23 @@ class DriveService : Service() {
                 testWav = File(filesDir, intent.getStringExtra("wav") ?: "test.wav").readBytes() to intent.getBooleanExtra("tapped", true)
                 if (!running) begin() else if (Live.state == State.IDLE) taps.offer(true)
             }
+            // Debug builds only: run the phone's wake word over a WAV file and log what it heard.
+            "waketest" -> if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) Thread {
+                val until = System.currentTimeMillis() + 60_000
+                while (WakeWord.model == null && System.currentTimeMillis() < until) Thread.sleep(500)
+                val r = WakeWord.recogniser(prefs.wakeName)
+                val bytes = File(filesDir, intent.getStringExtra("wav") ?: "test.wav").readBytes()
+                val pcm = ShortArray((bytes.size - 44) / 2) { i -> ((bytes[44 + 2 * i + 1].toInt() shl 8) or (bytes[44 + 2 * i].toInt() and 0xff)).toShort() }
+                var named = false
+                if (r != null) {
+                    var i = 0
+                    while (i < pcm.size) { val n = minOf(FRAME, pcm.size - i); val chunk = pcm.copyOfRange(i, i + n)
+                        val fin = r.acceptWaveForm(chunk, n); if (WakeWord.hasName(if (fin) r.result else r.partialResult, prefs.wakeName) && fin) named = true; i += n }
+                    if (!named) named = WakeWord.hasName(r.finalResult, prefs.wakeName)
+                    r.close()
+                }
+                android.util.Log.i("DriveMode", "waketest name=${prefs.wakeName} model=${WakeWord.model != null} named=$named")
+            }.start()
             else -> {
                 if (!running) begin() else onTap()
             }

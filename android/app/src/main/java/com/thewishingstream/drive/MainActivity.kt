@@ -38,6 +38,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
+        WakeWord.load(this)   // unpack the wake word's model early (first run only takes a few seconds)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         orb = Wave(this)
         orb.isHapticFeedbackEnabled = true

@@ -13,7 +13,7 @@ import org.vosk.android.StorageService
 // "Hey Jarvis" came through the server's transcriber as "Hey Joel Bis" with
 // music on. Vosk's small English model runs offline. It is given only a short
 // list of words to choose between: the name, the real words that sound like it
-// ("marvellous", "marvelling", "Martin"...), and "[unk]" for everything else.
+// ("marvellous", "marvelling"...), and "[unk]" for everything else.
 // So "marvellous" is recognised as marvellous, not as the name (his rule).
 object WakeWord {
     @Volatile var model: Model? = null
@@ -23,8 +23,11 @@ object WakeWord {
     // Words that sound like a name but aren't it. Vosk drops any its model
     // doesn't know, so both spellings can go in.
     private val soundAlikes = mapOf(
-        "marvin" to listOf("marvel", "marvels", "marvelled", "marveled", "marvelling", "marveling", "marvellous", "marvelous",
-            "martin", "marlin", "margin", "carving", "starving", "mar", "mark", "marvy"),
+        // Tested 10 Dec on the Mac (3 voices x 12 phrases, clean and over a
+        // sung track): with these, "marvellous"/"marvelling"/"marvel" never
+        // came out as Marvin. Adding "Martin" or "marlin" made real "Marvin"
+        // over music come out as those, so they're left to the server.
+        "marvin" to listOf("marvel", "marvels", "marvelled", "marveled", "marvelling", "marveling", "marvellous", "marvelous"),
         "jarvis" to listOf("jars", "jarred", "travis", "harvest", "service", "nervous"),
     )
 
@@ -33,7 +36,7 @@ object WakeWord {
         loading = true
         runCatching { LibVosk.setLogLevel(LogLevel.WARNINGS) }
         StorageService.unpack(ctx.applicationContext, "model-en-us", "model",
-            { m -> model = m; loading = false },
+            { m -> model = m; loading = false; android.util.Log.i("DriveMode", "wake word model ready") },
             { e -> loading = false; android.util.Log.w("DriveMode", "wake word model didn't load", e) })
     }
 
