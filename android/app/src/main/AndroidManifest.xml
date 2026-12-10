@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Steps for the Health app: daily totals only, from Health Connect. -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <!-- Workouts for the Health app (1.11): exercise sessions, so iFit classes count. -->
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <queries>

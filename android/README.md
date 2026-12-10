@@ -29,3 +29,11 @@ background reads (Settings → Steps for Health → Allow steps). `Steps.kt` hol
 Built with Health Connect client 1.1.0, WorkManager 2.10.0 and coroutines 1.9.0.
 Health Connect 1.1.0 needs compileSdk 36 (targetSdk stays 35, so nothing changes at
 run time); Gradle installs the SDK 36 platform itself the first time.
+
+## Workouts for Health (1.11)
+
+Also reads Health Connect exercise sessions from the last 7 days (id, local date,
+start, end, type, title, the app that wrote it) and sends them to `/health/exercise`
+whenever it sends steps, and from Settings → "Send workouts now". Health decides
+which apps count (iFit only, for now) and writes each new one into the Journal once.
+Needs the Exercise permission (`READ_EXERCISE`), asked for with Steps.
