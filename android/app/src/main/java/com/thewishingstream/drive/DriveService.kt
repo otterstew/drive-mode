@@ -88,11 +88,13 @@ class DriveService : Service() {
     private var peak = 0.0   // the last time something was said to it
     private var effectsLogged = false
     private var lateDip: AudioFocusRequest? = null
+    @Volatile private var lastNamed = false   // the phone's wake word heard the name in the last listen
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        WakeWord.load(this)   // the phone's own ear for its name (1.12); takes a few seconds the first time
         prefs = Prefs(this)
         audio = getSystemService(AudioManager::class.java)
     }
@@ -226,6 +228,13 @@ class DriveService : Service() {
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build()
             .also { audio.requestAudioFocus(it) } else null
         var dipped = dip != null
+        // 4. The phone's own wake word (1.12): listens for the name alongside,
+        //    chimes and dips the music the moment it hears it, and tells the
+        //    server, so the transcriber mishearing the name doesn't matter.
+        val wakeName = prefs.wakeName
+        val wake = if (handsFree && prefs.afterAnswer == "name") WakeWord.recogniser(wakeName) else null
+        var named = false; var heardName = false
+        lastNamed = false
         val lead = ArrayDeque<ShortArray>()   // a moment before he started, so the first word isn't clipped
         val kept = ArrayList<ShortArray>()
         val began = System.currentTimeMillis()
@@ -259,6 +268,22 @@ class DriveService : Service() {
                         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build()
                         .also { audio.requestAudioFocus(it) }
                 }
+                if (wake != null && !named) {
+                    val fin = wake.acceptWaveForm(buf, n)
+                    val has = WakeWord.hasName(if (fin) wake.result else wake.partialResult, wakeName)
+                    if (has && !heardName) {
+                        heardName = true
+                        Chime.listening()
+                        if (musicOn && !dipped) {
+                            dipped = true
+                            lateDip = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build()
+                                .also { audio.requestAudioFocus(it) }
+                        }
+                    }
+                    if (fin) { if (has) named = true else heardName = false }   // a final "marvellous" undoes a partial "Marvin"
+                    if (heardName && !spoke) { spoke = true; lastLoud = now; kept.addAll(lead); lead.clear() }
+                }
                 if (spoke) kept.add(buf) else { lead.addLast(buf); while (lead.size > 16) lead.removeFirst() }
 
                 if (switchToTapped) {
@@ -280,6 +305,11 @@ class DriveService : Service() {
             if (tapped && !spoke && running) Api.log(prefs.key, JSONObject().put("event", "unheard").put("noise", floor).put("peak", peak))
             runCatching { rec.stop() }; rec.release()
             runCatching { aec?.release() }; runCatching { ns?.release() }
+            if (wake != null) {
+                if (!named && heardName) named = WakeWord.hasName(runCatching { wake.finalResult }.getOrDefault(""), wakeName)
+                lastNamed = named
+                runCatching { wake.close() }
+            }
             dip?.let { audio.abandonAudioFocusRequest(it) }
             lateDip?.let { audio.abandonAudioFocusRequest(it) }; lateDip = null
             Live.level = 0f
@@ -309,6 +339,7 @@ class DriveService : Service() {
             .put("mode", "drive").put("history", prefs.history).put("audio", wav)
             .put("voice", prefs.voice).put("recent", prefs.recent).put("handsFree", !tapped)
         if (nameRule) body.put("wakeName", prefs.wakeName)
+        if (!tapped && lastNamed) body.put("named", true)
         val sent = System.currentTimeMillis()
         val r = Api.call(prefs.key, "/turn", body)
         val heard = r.optString("heard")
@@ -325,7 +356,7 @@ class DriveService : Service() {
         prefs.lastAt = System.currentTimeMillis()
         val actions = r.optJSONArray("actions") ?: JSONArray()
         Api.log(prefs.key, JSONObject().put("event", "turn").put("heard", heard).put("said", say).put("actions", actions)
-            .put("server", r.opt("timing")).put("roundTripMs", System.currentTimeMillis() - sent).put("kb", wav.length / 1024).put("noise", noise).put("peak", peak))
+            .put("server", r.opt("timing")).put("roundTripMs", System.currentTimeMillis() - sent).put("kb", wav.length / 1024).put("noise", noise).put("peak", peak).put("named", lastNamed))
 
         // A plain command: no words, just a chime, and do it (Stewart: "it
         // should just put the song on"). It only talks for conversation.

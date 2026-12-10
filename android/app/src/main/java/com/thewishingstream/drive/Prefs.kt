@@ -10,7 +10,13 @@ class Prefs(ctx: Context) {
     private fun put(k: String, v: String) = p.edit().putString(k, v).apply()
 
     var key: String get() = str("key", ""); set(v) = put("key", v)
-    var wakeName: String get() = str("wakeName", "Jarvis"); set(v) = put("wakeName", v.ifBlank { "Jarvis" })
+    // Marvin since 1.12 (Stewart, 10 Dec 2026); a saved "Jarvis" becomes Marvin once.
+    var wakeName: String
+        get() {
+            if (!p.getBoolean("marvin", false)) { p.edit().putBoolean("marvin", true).apply(); if (str("wakeName", "Jarvis") == "Jarvis") put("wakeName", "Marvin") }
+            return str("wakeName", "Marvin")
+        }
+        set(v) = put("wakeName", v.ifBlank { "Marvin" })
     // name: hands-free only when he says the name; keep: the AI guesses; tap: only after a tap
     var afterAnswer: String get() = str("afterAnswer", "name"); set(v) = put("afterAnswer", v)
     var voice: String get() = str("voice", "eleven"); set(v) = put("voice", v)
