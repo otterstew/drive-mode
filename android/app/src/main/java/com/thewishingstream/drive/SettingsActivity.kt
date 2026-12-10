@@ -88,6 +88,9 @@ class SettingsActivity : Activity() {
             if (prefs.spotifyClientId.isBlank()) say("Paste the client ID first.") else Spotify.signIn(this)
         }
 
+        label("At home, play music on")
+        choice(listOf("sonos" to "The Sonos", "phone" to "The phone"), if (prefs.sonosAtHome) "sonos" else "phone") { prefs.sonosAtHome = it == "sonos" }
+
         heading("Steps for Health", 22)
         steps()
 

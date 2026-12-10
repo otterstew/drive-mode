@@ -490,9 +490,43 @@ class DriveService : Service() {
         val query = a.optString("query")
         val wasInFront = Live.screenVisible
         val began = System.currentTimeMillis()
+        // At home, the Sonos (1.15). "On the phone" keeps it on the phone.
+        val named = a.optString("speaker")
+        val wantPhone = Regex("phone|earphone|headphone|car|here", RegexOption.IGNORE_CASE).containsMatchIn(named)
+        if (!wantPhone && (prefs.sonosAtHome || named.isNotBlank())) {
+            if (command == "play" && query.isNotBlank()) {
+                val sp = Sonos.pick(Sonos.speakers(this), named)
+                if (sp != null) {
+                    try {
+                        val (uri, name) = Spotify.search(this, query, a.optString("kind").ifBlank { "track" })
+                            ?: run { outcome("Spotify: found nothing for \"$query\"."); Chime.problem(); return false }
+                        Sonos.play(this, sp, uri)
+                        outcome("Spotify: playing \"$name\" on the ${sp.room} Sonos. Confirmed by Spotify.")
+                        Api.log(prefs.key, JSONObject().put("event", "sonos-playing").put("room", sp.room).put("uri", uri).put("ms", System.currentTimeMillis() - began))
+                        return true
+                    } catch (e: Exception) {
+                        // Couldn't reach it through Spotify: play on the phone instead, and say why in the logs.
+                        outcome("Sonos: couldn't play on the ${sp.room} speaker (${e.message}), so it's playing on the phone.")
+                        Api.log(prefs.key, JSONObject().put("event", "sonos-error").put("room", sp.room).put("error", e.message))
+                    }
+                }
+            } else if (command != "play" || query.isBlank()) {
+                Sonos.playingOn?.let { sp ->
+                    try {
+                        Sonos.command(this, sp, if (command == "play") "resume" else command)
+                        outcome("Sonos: $command done on the ${sp.room} speaker.")
+                        return true
+                    } catch (e: Exception) {
+                        Api.log(prefs.key, JSONObject().put("event", "sonos-error").put("room", sp.room).put("command", command).put("error", e.message))
+                        Sonos.playingOn = null
+                    }
+                }
+            }
+        }
         return try {
             val opened: Boolean
             if (command == "play" && query.isNotBlank()) {
+                Sonos.playingOn = null
                 val (uri, name) = Spotify.search(this, query, a.optString("kind").ifBlank { "track" })
                     ?: run { outcome("Spotify: found nothing for \"$query\"."); Chime.problem(); return false }
                 opened = Spotify.command(this, "play", uri)

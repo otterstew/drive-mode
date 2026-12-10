@@ -31,6 +31,8 @@ class Prefs(ctx: Context) {
     var stepsSentAt: Long get() = p.getLong("stepsSentAt", 0); set(v) = p.edit().putLong("stepsSentAt", v).apply()
 
     var spotifyClientId: String get() = str("spClient", ""); set(v) = put("spClient", v.trim())
+    // At home, music plays on the Sonos (Stewart, 10 Dec 2026: "automatically at home").
+    var sonosAtHome: Boolean get() = p.getBoolean("sonosAtHome", true); set(v) = p.edit().putBoolean("sonosAtHome", v).apply()
     var spotifyAccess: String get() = str("spAccess", ""); set(v) = put("spAccess", v)
     var spotifyRefresh: String get() = str("spRefresh", ""); set(v) = put("spRefresh", v)
     var spotifyUntil: Long get() = p.getLong("spUntil", 0); set(v) = p.edit().putLong("spUntil", v).apply()

@@ -50,7 +50,7 @@ object Spotify {
         token(prefs, "grant_type" to "authorization_code", "code" to code, "redirect_uri" to REDIRECT, "code_verifier" to prefs.spotifyVerifier)
     }
 
-    private fun token(prefs: Prefs, vararg params: Pair<String, String>) {
+    internal fun token(prefs: Prefs, vararg params: Pair<String, String>) {
         val c = URL("https://accounts.spotify.com/api/token").openConnection() as HttpURLConnection
         c.requestMethod = "POST"; c.doOutput = true
         c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
@@ -64,6 +64,14 @@ object Spotify {
     }
 
     fun signedIn(ctx: Context) = Prefs(ctx).spotifyRefresh.isNotEmpty()
+
+    // A fresh Web API token (refreshed when it has run out). Blocking.
+    fun access(ctx: Context): String {
+        val prefs = Prefs(ctx)
+        if (prefs.spotifyRefresh.isEmpty()) throw Exception("Spotify isn't signed in on this phone")
+        if (System.currentTimeMillis() > prefs.spotifyUntil) token(prefs, "grant_type" to "refresh_token", "refresh_token" to prefs.spotifyRefresh)
+        return prefs.spotifyAccess
+    }
 
     // ---- Searching (Web API). Blocking. ----
 
