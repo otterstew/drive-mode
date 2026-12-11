@@ -89,16 +89,13 @@ class SettingsActivity : Activity() {
             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName")))
         }
         // 1.24: messages read out while it listens, and voice replies.
-        step("Read out messages", MessageWatcher.allowed(this), "So it can read you new WhatsApp and text messages while it's listening, and send your replies. Tap, then turn on Murmur.") { MessageWatcher.askAccess(this) }
+        step("Read messages", MessageWatcher.allowed(this), "So \u201C${prefs.wakeName}, any messages?\u201D reads your WhatsApp and texts (only when you ask), and can send your replies. Tap, then turn on Murmur.") { MessageWatcher.askAccess(this) }
         step("Spotify", Spotify.signedIn(this), "Paste the client ID from the Spotify developer dashboard, then connect.")
         field(prefs.spotifyClientId, hint = "Spotify client ID") { prefs.spotifyClientId = it }
         button(if (Spotify.signedIn(this)) "Connect Spotify again" else "Connect Spotify") {
             saveFields()   // the box may still have the cursor in it, so save what's typed first
             if (prefs.spotifyClientId.isBlank()) say("Paste the client ID first.") else Spotify.signIn(this)
         }
-
-        label("New messages while it's listening")
-        choice(listOf("on" to "Read them out", "off" to "Stay quiet"), if (prefs.readMessages) "on" else "off") { prefs.readMessages = it == "on"; if (it == "off") MessageWatcher.incoming.clear() }
 
         label("At home, play music on")
         choice(listOf("sonos" to "The Sonos", "phone" to "The phone"), if (prefs.sonosAtHome) "sonos" else "phone") { prefs.sonosAtHome = it == "sonos" }

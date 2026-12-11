@@ -173,7 +173,6 @@ class DriveService : Service() {
     private fun loop(tapped: Boolean) {
         var nextTapped = tapped
         while (running) {
-            if (!nextTapped && listeningForName()) runCatching { announceMessages() }
             if (!nextTapped && !listeningForName()) {
                 Live.set(State.IDLE)
                 if (!waitForTap()) break
@@ -315,8 +314,6 @@ class DriveService : Service() {
                 }
                 // A tap sends what it has; with nothing heard yet it keeps listening.
                 if (sendNow) { sendNow = false; if (spoke) return wav(kept) to true }
-                // A message came in while it waited for its name: stop and read it out.
-                if (handsFree && !spoke && !heardName && MessageWatcher.incoming.isNotEmpty()) return null
                 val limit = if (handsFree && !tappedMidway) HANDS_FREE_MAX_MS else MAX_MS
                 if (spoke && now - lastLoud > pause) return wav(kept) to tappedMidway
                 if (!spoke && now - began > WAIT_MS) return null
@@ -428,25 +425,29 @@ class DriveService : Service() {
 
     // ---------------- Messages (1.24) ----------------
 
-    // New WhatsApp / text messages, read out between turns while it waits for
-    // its name. They go into the conversation, so "Marvin, reply saying …"
-    // knows who to answer.
-    private fun announceMessages() {
-        if (!prefs.readMessages) { MessageWatcher.incoming.clear(); return }
-        var m = MessageWatcher.incoming.poll() ?: return
+    // His WhatsApp / text messages, read out only when he asks (Stewart, 11 Dec
+    // 2026: "only if I ask you to"). New ones since the last read-out first;
+    // if there are none, the latest few. They go into the conversation, so
+    // "Marvin, reply saying …" knows who to answer.
+    private fun readMessages(name: String): Boolean {
+        if (!MessageWatcher.allowed(this)) { outcome("Messages: Murmur isn't allowed to see notifications yet. Tell him to tap \"Read messages\" in Murmur's Settings."); Chime.problem(); return false }
+        val want = name.lowercase().trim()
+        val fits = { m: MessageWatcher.Message -> want.isBlank() || m.chat.lowercase().contains(want) || m.from.lowercase().contains(want) }
+        val fresh = MessageWatcher.incoming.filter(fits)
+        val list = (fresh.ifEmpty { MessageWatcher.latest.filter(fits).take(3) }).take(6)
+        MessageWatcher.incoming.removeAll(fresh.toSet())
         val history = prefs.history
-        while (running) {
-            val words = m.text.take(400)
-            val line = "${m.from}, on ${m.app}: $words"
-            Chime.listening()
-            runCatching { Api.call(prefs.key, "/speak", JSONObject().put("text", line).put("voice", prefs.voice)).optString("audio") }
-                .onSuccess { speak(it) }
-            history.put(JSONObject().put("role", "assistant").put("text", "(New message read out) $line"))
-            m = MessageWatcher.incoming.poll() ?: break
+        val lines = if (list.isEmpty()) listOf(if (want.isBlank()) "No new messages." else "Nothing recent from $name.")
+            else (if (fresh.isEmpty()) listOf("No new ones. The latest:") else emptyList()) + list.map { "${it.from}, on ${it.app}: ${it.text.take(400)}" }
+        for (line in lines) {
+            if (hush || !running) break
+            runCatching { Api.call(prefs.key, "/speak", JSONObject().put("text", line).put("voice", prefs.voice)).optString("audio") }.onSuccess { speak(it) }
+            history.put(JSONObject().put("role", "assistant").put("text", "(Message read out) $line"))
         }
         prefs.history = history
         prefs.lastAt = System.currentTimeMillis()
-        addressedAt = System.currentTimeMillis()   // keeps it listening for "reply saying …"
+        outcome("Messages: read out ${list.size}.")
+        return true
     }
 
     private fun replyTo(name: String, text: String): Boolean {
@@ -499,6 +500,7 @@ class DriveService : Service() {
         "call" -> call(a.optString("name"), a.optString("which"))
         "open_app" -> openApp(a.optString("app"))
         "timer" -> timer(a.optInt("seconds"), a.optString("label"))
+        "read_messages" -> readMessages(a.optString("name"))
         "reply" -> replyTo(a.optString("name"), a.optString("text"))
         "alarm" -> alarm(a.optString("time"), a.optString("label"))
         "whatsapp" -> whatsapp(a.optString("name"), a.optString("text"))

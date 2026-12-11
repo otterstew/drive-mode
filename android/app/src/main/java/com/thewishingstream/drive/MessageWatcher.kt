@@ -12,8 +12,8 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.util.concurrent.ConcurrentLinkedQueue
 
-// Incoming messages read out while Murmur is listening (1.24, Stewart 11 Dec
-// 2026: phone locked in his pocket while he works). Android's notification
+// His messages, read out only when he asks (1.24, Stewart 11 Dec 2026: "only
+// if I ask you to"). Android's notification
 // access lets Murmur see WhatsApp and text-message notifications; their own
 // "Reply" button is what a voice reply goes through, so it lands in the right
 // chat without the screen. Nothing is stored beyond the last few senders,
@@ -34,7 +34,7 @@ class MessageWatcher : NotificationListenerService() {
         val m = Message(app, if (sender != null) "$sender in $from" else from, from, text, reply)
         if (latest.none { it.from == m.from && it.text == m.text }) {   // apps re-post the same notification
             latest.addFirst(m); while (latest.size > 10) latest.removeLast()
-            if (Prefs(this).readMessages) incoming.add(m)
+            incoming.add(m); while (incoming.size > 20) incoming.poll()
         }
     }
 
