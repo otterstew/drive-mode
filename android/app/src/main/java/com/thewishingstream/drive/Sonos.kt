@@ -66,9 +66,12 @@ object Sonos {
         return list
     }
 
-    // Which speaker: the one he named ("kitchen"), else the first.
+    // Which speaker: the one he named, else the Kitchen (Stewart, 11 Dec
+    // 2026: "it would just play on my kitchen speaker"), else the first.
+    // None found (away, or the speakers are off): the phone plays it.
     fun pick(list: List<Speaker>, named: String): Speaker? =
-        list.firstOrNull { named.isNotBlank() && (it.room.contains(named, true) || named.contains(it.room, true)) } ?: list.firstOrNull()
+        list.firstOrNull { named.isNotBlank() && !named.equals("sonos", true) && (it.room.contains(named, true) || named.contains(it.room, true)) }
+            ?: list.firstOrNull { it.room.contains("kitchen", true) } ?: list.firstOrNull()
 
     // Plays a Spotify uri on the speaker through Spotify Connect.
     fun play(ctx: Context, sp: Speaker, uri: String) {
