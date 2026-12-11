@@ -461,6 +461,8 @@ class DriveService : Service() {
         "music" -> music(a)
         "call" -> call(a.optString("name"), a.optString("which"))
         "open_app" -> openApp(a.optString("app"))
+        "timer" -> timer(a.optInt("seconds"), a.optString("label"))
+        "alarm" -> alarm(a.optString("time"), a.optString("label"))
         "whatsapp" -> whatsapp(a.optString("name"), a.optString("text"))
         "whatsapp_voice" -> whatsappVoice(a.optString("name"), a.optString("text"))
         else -> true
@@ -559,6 +561,38 @@ class DriveService : Service() {
     }
 
     // "Marvin, open Waking Up": any app with a home-screen icon, by its name.
+    // Timers and alarms go to the phone's Clock app without showing it (11 Dec
+    // 2026: renovation work with the phone in his pocket).
+    private fun timer(seconds: Int, label: String): Boolean {
+        if (seconds <= 0) return false
+        return try {
+            startActivity(Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, seconds)
+                .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+                .apply { if (label.isNotBlank()) putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label) }
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val m = seconds / 60; val sec = seconds % 60
+            outcome("Clock: timer set for " + listOfNotNull(if (m > 0) "$m min" else null, if (sec > 0) "$sec s" else null).joinToString(" ") + (if (label.isNotBlank()) " ($label)." else "."))
+            true
+        } catch (e: Exception) { outcome("Clock: couldn't set the timer (${e.message})."); Chime.problem(); false }
+    }
+
+    private fun alarm(time: String, label: String): Boolean {
+        val m = Regex("^(\\d{1,2})[:.](\\d{2})").find(time.trim()) ?: return false
+        val h = m.groupValues[1].toInt(); val min = m.groupValues[2].toInt()
+        if (h > 23 || min > 59) return false
+        return try {
+            startActivity(Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+                .putExtra(android.provider.AlarmClock.EXTRA_HOUR, h)
+                .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, min)
+                .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+                .apply { if (label.isNotBlank()) putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label) }
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            outcome("Clock: alarm set for %02d:%02d".format(h, min) + (if (label.isNotBlank()) " ($label)." else "."))
+            true
+        } catch (e: Exception) { outcome("Clock: couldn't set the alarm (${e.message})."); Chime.problem(); false }
+    }
+
     private fun openApp(name: String): Boolean {
         val want = name.lowercase().replace(Regex("[^a-z0-9]"), "")
         if (want.isBlank()) return false
