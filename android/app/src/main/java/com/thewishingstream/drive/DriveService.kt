@@ -50,6 +50,7 @@ import kotlin.math.sqrt
 class DriveService : Service() {
     companion object {
         const val FOLLOW_MS = 8000L      // 1.27 conversation mode
+        const val FILLER_AFTER_MS = 300L // 1.30: just after the "heard you" chime
         const val TAP = "tap"     // the drive screen was tapped
         const val STOP = "stop"   // stop listening and write up the notes
 
@@ -168,6 +169,7 @@ class DriveService : Service() {
         running = true
         addressedAt = System.currentTimeMillis()
         Spotify.warmUp(this)
+        Filler.prepare(this, prefs.key, prefs.voiceNow)
         worker = Thread({ runCatching { retryPending() }; loop(tapped = !handsFree) }, "drive").also { it.start() }
     }
 
@@ -408,8 +410,26 @@ class DriveService : Service() {
         })
         body.put("actFirst", true)
         body.put("splitVoice", true)   // 1.14: first sentence comes back voiced, the rest is fetched while it plays   // 1.13: do commands first, fetch any spoken line afterwards
+        // 1.30 (Stewart, 11 Dec 2026: cut the pause): a holding line, ready on
+        // the phone, plays while the answer is worked out. Only when it was
+        // clearly spoken to (a tap, or its name), never for overheard talk.
+        Filler.prepare(this, prefs.key, prefs.voiceNow)
+        val filler = if (tapped || lastNamed) Filler.pick(this, prefs.voiceNow, prefs.marvin) else null
+        if (filler != null) body.put("filler", filler.first)
         val sent = System.currentTimeMillis()
-        val r = Api.call(prefs.key, "/turn", body)
+        val call = java.util.concurrent.CompletableFuture.supplyAsync { Api.call(prefs.key, "/turn", body) }
+        var holding: Thread? = null
+        var fillerAt = 0L
+        if (filler != null && runCatching { call.get(FILLER_AFTER_MS, TimeUnit.MILLISECONDS) }.isFailure && !call.isDone) {
+            fillerAt = System.currentTimeMillis() - sent
+            holding = Thread { playFile(filler.second) }.also { it.start() }
+        }
+        val r = try { call.get() } catch (e: java.util.concurrent.ExecutionException) { holding?.join(); throw e.cause ?: e }
+        // Nothing to say after all (overheard, or he's mid-sentence): cut it short.
+        val cut = holding != null && (r.optString("heard").isBlank() || r.optBoolean("incomplete") || r.optBoolean("ignored"))
+        if (cut) hush = true
+        holding?.join()
+        if (cut) hush = false
         val heard = r.optString("heard")
         android.util.Log.d("DriveMode", "heard \"$heard\" quiet=${r.optBoolean("quiet")} ignored=${r.optBoolean("ignored")} say \"${r.optString("say")}\" actions=${r.optJSONArray("actions")}")
         if (heard.isBlank()) return
@@ -430,7 +450,7 @@ class DriveService : Service() {
         prefs.lastAt = System.currentTimeMillis()
         val actions = r.optJSONArray("actions") ?: JSONArray()
         Api.log(prefs.key, JSONObject().put("event", "turn").put("heard", heard).put("said", say).put("actions", actions)
-            .put("server", r.opt("timing")).put("roundTripMs", System.currentTimeMillis() - sent).put("kb", wav.length / 1024).put("noise", noise).put("peak", peak).put("named", lastNamed).put("followUp", followUp)
+            .put("server", r.opt("timing")).put("roundTripMs", System.currentTimeMillis() - sent).put("kb", wav.length / 1024).put("noise", noise).put("peak", peak).put("named", lastNamed).put("followUp", followUp).put("fillerMs", if (holding != null) fillerAt else -1)
             .put("v", runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("?")))
 
         // A plain command: no words, just a chime, and do it (Stewart: "it
@@ -525,7 +545,10 @@ class DriveService : Service() {
         if (!dataUrl.startsWith("data:")) return
         val bytes = Base64.decode(dataUrl.substringAfter(","), Base64.DEFAULT)
         val ext = if (dataUrl.startsWith("data:audio/wav")) "wav" else "mp3"
-        val file = File(cacheDir, "say.$ext").apply { writeBytes(bytes) }
+        playFile(File(cacheDir, "say.$ext").apply { writeBytes(bytes) })
+    }
+
+    private fun playFile(file: File) {
         val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         // Music dips while it talks, then comes back.
         val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()

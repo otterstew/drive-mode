@@ -28,8 +28,8 @@ class Prefs(ctx: Context) {
     // answers until the conversation ends. His voice: quick (ElevenLabs, ~0.6 s)
     // unless he picks the slower, gloomier Gemini one.
     var marvin: Boolean get() = p.getBoolean("marvinMode2", true); set(v) = p.edit().putBoolean("marvinMode2", v).apply()
-    var marvinVoice: String get() = str("marvinVoice", "marvin_fast"); set(v) = put("marvinVoice", v)
-    val voiceNow: String get() = if (marvin) marvinVoice else voice.takeIf { it != "gloomy" && it != "marvin_fast" } ?: "eleven"
+    var marvinVoice: String get() = str("marvinVoice", "marvin_deep"); set(v) = put("marvinVoice", v)
+    val voiceNow: String get() = if (marvin) marvinVoice else voice.takeIf { it != "gloomy" && !it.startsWith("marvin_") } ?: "eleven"
     // "Normal" was 1.5 s until 1.13; now 1.2 s, so it answers sooner (10 Dec 2026).
     var pauseMs: Long get() = p.getLong("pauseMs", 1200).let { if (it == 1500L) 1200L else it }; set(v) = p.edit().putLong("pauseMs", v).apply()
     // How long it keeps listening for its name after the last thing said to it. 0: until stopped.
