@@ -459,7 +459,100 @@ class DriveService : Service() {
     private fun act(a: JSONObject): Boolean = when (a.optString("type")) {
         "directions" -> directions(a.optString("destination"))
         "music" -> music(a)
+        "call" -> call(a.optString("name"), a.optString("which"))
+        "open_app" -> openApp(a.optString("app"))
+        "whatsapp" -> whatsapp(a.optString("name"), a.optString("text"))
         else -> true
+    }
+
+    // "Marvin, call Trisha" (Stewart, 11 Dec 2026). Finds the contact and
+    // rings straight away (or opens the dialler if calls aren't allowed). If
+    // two different people fit equally well, it doesn't guess: the AI asks.
+    private fun call(name: String, which: String): Boolean {
+        val (person, number) = contactNumber(name, which) ?: return false
+        if (!canOpenApps()) { outcome("Phone: couldn't ring $person from the background. Tell him to allow it in Murmur's settings."); Chime.problem(); return false }
+        val canCall = checkSelfPermission(android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        return try {
+            startActivity(Intent(if (canCall) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            outcome(if (canCall) "Phone: calling $person." else "Phone: opened the dialler for $person; he has to press call (calls aren't allowed in Murmur's settings).")
+            Api.log(prefs.key, JSONObject().put("event", "call").put("direct", canCall))
+            true
+        } catch (e: Exception) { outcome("Phone: couldn't call $person (${e.message})."); Chime.problem(); false }
+    }
+
+    // "Marvin, WhatsApp Trisha saying I'm on my way" (11 Dec 2026). Opens the
+    // chat with the words typed in; WhatsApp has no way for another app to
+    // press send, so he sends it (or records a voice note) himself.
+    private fun whatsapp(name: String, text: String): Boolean {
+        val (person, number) = contactNumber(name, "mobile") ?: return false
+        if (!canOpenApps()) { outcome("WhatsApp: couldn't open from the background. Tell him to allow it in Murmur's settings."); Chime.problem(); return false }
+        val digits = number.filter { it.isDigit() || it == '+' }.let { if (it.startsWith("+")) it.drop(1) else if (it.startsWith("00")) it.drop(2) else if (it.startsWith("0")) "44" + it.drop(1) else it }
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits" + if (text.isNotBlank()) "?text=" + Uri.encode(text) else "")).setPackage("com.whatsapp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            outcome("WhatsApp: opened the chat with $person" + (if (text.isNotBlank()) " with the message typed in; he presses send." else "."))
+            true
+        } catch (e: Exception) { outcome("WhatsApp: couldn't open a chat with $person (${e.message})."); Chime.problem(); false }
+    }
+
+    // The best phone number for a contact he named, or null (with the reason
+    // recorded so the AI can ask).
+    private fun contactNumber(name: String, which: String): Pair<String, String>? {
+        val want = name.trim().lowercase()
+        if (want.isBlank()) return null
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            outcome("Phone: can't look up $name, because Murmur isn't allowed to read contacts. Tell him to allow it in Murmur's settings."); Chime.problem(); return null
+        }
+        data class Num(val person: String, val number: String, val type: Int, val score: Int)
+        val found = mutableListOf<Num>()
+        contentResolver.query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER, android.provider.ContactsContract.CommonDataKinds.Phone.TYPE),
+            null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                val person = c.getString(0) ?: continue
+                val n = person.lowercase()
+                val score = when {
+                    n == want -> 3
+                    n.split(Regex("\\s+")).firstOrNull() == want || n.startsWith("$want ") -> 2
+                    n.contains(want) || want.contains(n) -> 1
+                    else -> 0
+                }
+                if (score > 0) found.add(Num(person, c.getString(1) ?: continue, c.getInt(2), score))
+            }
+        }
+        if (found.isEmpty()) { outcome("Phone: no contact called \"$name\"."); Chime.problem(); return null }
+        val best = found.maxOf { it.score }
+        val people = found.filter { it.score == best }.map { it.person }.distinct()
+        if (people.size > 1) { outcome("Phone: several contacts fit \"$name\" (${people.take(4).joinToString()}); ask him which."); return null }
+        val nums = found.filter { it.person == people[0] }
+        val t = android.provider.ContactsContract.CommonDataKinds.Phone::class.java.let { _ ->
+            when (which.lowercase()) {
+                "home" -> android.provider.ContactsContract.CommonDataKinds.Phone.TYPE_HOME
+                "work" -> android.provider.ContactsContract.CommonDataKinds.Phone.TYPE_WORK
+                else -> android.provider.ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE
+            }
+        }
+        val distinct = nums.distinctBy { it.number.filter { ch -> ch.isDigit() || ch == '+' } }
+        val pick = distinct.firstOrNull { it.type == t } ?: if (which.isBlank() || distinct.size == 1) distinct.first() else null
+        if (pick == null) { outcome("Phone: ${people[0]} has no $which number; ask him which (${distinct.size} numbers)."); return null }
+        return pick.person to pick.number
+    }
+
+    // "Marvin, open Waking Up": any app with a home-screen icon, by its name.
+    private fun openApp(name: String): Boolean {
+        val want = name.lowercase().replace(Regex("[^a-z0-9]"), "")
+        if (want.isBlank()) return false
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = packageManager.queryIntentActivities(launcher, 0).map { it to it.loadLabel(packageManager).toString() }
+        val norm = { s: String -> s.lowercase().replace(Regex("[^a-z0-9]"), "") }
+        val hit = apps.firstOrNull { norm(it.second) == want } ?: apps.firstOrNull { norm(it.second).startsWith(want) }
+            ?: apps.firstOrNull { norm(it.second).contains(want) || want.contains(norm(it.second)) && norm(it.second).length > 3 }
+        if (hit == null) { outcome("Phone: no app called \"$name\" on this phone."); Chime.problem(); return false }
+        if (!canOpenApps()) { outcome("Phone: couldn't open ${hit.second} from the background. Tell him to allow it in Murmur's settings."); Chime.problem(); return false }
+        return try {
+            val info = hit.first.activityInfo
+            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(info.packageName, info.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            outcome("Phone: opened ${hit.second}."); true
+        } catch (e: Exception) { outcome("Phone: couldn't open ${hit.second} (${e.message})."); Chime.problem(); false }
     }
 
     private fun canOpenApps() = Live.screenVisible || Settings.canDrawOverlays(this)

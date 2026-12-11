@@ -81,6 +81,9 @@ class SettingsActivity : Activity() {
         step("Open Maps from the background", Settings.canDrawOverlays(this), "Android calls this “display over other apps”. It lets it start directions while Spotify is in front.") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
+        step("Contacts and calls", granted(Manifest.permission.READ_CONTACTS) && granted(Manifest.permission.CALL_PHONE), "So “Marvin, call Trisha” finds her and rings.") {
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE), 3)
+        }
         step("Spotify", Spotify.signedIn(this), "Paste the client ID from the Spotify developer dashboard, then connect.")
         field(prefs.spotifyClientId, hint = "Spotify client ID") { prefs.spotifyClientId = it }
         button(if (Spotify.signedIn(this)) "Connect Spotify again" else "Connect Spotify") {
