@@ -23,8 +23,13 @@ class Prefs(ctx: Context) {
     // Marvin, the gloomy robot, only when he asks (1.25, Stewart 11 Dec 2026):
     // "Marvin, be Marvin" turns it on; "normal mode" or the end of the
     // conversation turns it off. The plain voice is the one chosen in Settings.
-    var marvin: Boolean get() = p.getBoolean("marvinMode", false); set(v) = p.edit().putBoolean("marvinMode", v).apply()
-    val voiceNow: String get() = if (marvin) "gloomy" else voice.takeIf { it != "gloomy" } ?: "eleven"
+    // Marvin by default again (1.29, Stewart 11 Dec: "I prefer Marvin as the
+    // default, it's just more fun"); "cheer up" / "normal mode" gives plain
+    // answers until the conversation ends. His voice: quick (ElevenLabs, ~0.6 s)
+    // unless he picks the slower, gloomier Gemini one.
+    var marvin: Boolean get() = p.getBoolean("marvinMode2", true); set(v) = p.edit().putBoolean("marvinMode2", v).apply()
+    var marvinVoice: String get() = str("marvinVoice", "marvin_fast"); set(v) = put("marvinVoice", v)
+    val voiceNow: String get() = if (marvin) marvinVoice else voice.takeIf { it != "gloomy" && it != "marvin_fast" } ?: "eleven"
     // "Normal" was 1.5 s until 1.13; now 1.2 s, so it answers sooner (10 Dec 2026).
     var pauseMs: Long get() = p.getLong("pauseMs", 1200).let { if (it == 1500L) 1200L else it }; set(v) = p.edit().putLong("pauseMs", v).apply()
     // How long it keeps listening for its name after the last thing said to it. 0: until stopped.

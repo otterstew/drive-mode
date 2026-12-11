@@ -54,13 +54,16 @@ class MainActivity : Activity() {
         val p = Prefs(this)
         if (pocketOn()) { p.listenMins = 30; showListenFor(); return }
         p.listenMins = 0; showListenFor()
+        // Start listening for the name straight away (Stewart, 11 Dec: "if I'm
+        // pressing hands-free mode, surely I'm asking for the microphone to be
+        // turned on"). Before the battery dialog: Android won't let the mic
+        // start once Murmur is behind that dialog.
+        DriveService.listen(this)
         // The battery saver would stop it in a pocket: ask once, Android shows Allow.
         val pm = getSystemService(android.os.PowerManager::class.java)
         if (!pm.isIgnoringBatteryOptimizations(packageName)) runCatching {
             startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName")))
         }
-        // Not listening yet: start, so he can lock the phone straight away.
-        if (Live.state == State.IDLE) tap()
         Toast.makeText(this, "Lock the phone and say \u201C${p.wakeName}\u201D any time", Toast.LENGTH_LONG).show()
     }
 

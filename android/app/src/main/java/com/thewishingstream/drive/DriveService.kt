@@ -54,6 +54,9 @@ class DriveService : Service() {
         const val STOP = "stop"   // stop listening and write up the notes
 
         fun tap(ctx: Context) = ctx.startForegroundService(Intent(ctx, DriveService::class.java).setAction(TAP))
+        // Pocket mode switched on (1.29): start listening for the name at once, no tap.
+        fun listen(ctx: Context) = ctx.startForegroundService(Intent(ctx, DriveService::class.java).setAction(LISTEN))
+        const val LISTEN = "listen"
         fun stop(ctx: Context) = ctx.startService(Intent(ctx, DriveService::class.java).setAction(STOP))
 
         private const val RATE = Mic.RATE
@@ -114,6 +117,7 @@ class DriveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             STOP -> { shutDown(); return START_NOT_STICKY }
+            LISTEN -> if (!running) begin(handsFree = true) else if (Live.state == State.IDLE) { startHandsFree = true; taps.offer(true) }
             // Debug builds only: hear a WAV file instead of the microphone (for testing on the emulator).
             "test" -> if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
                 testWav = File(filesDir, intent.getStringExtra("wav") ?: "test.wav").readBytes() to intent.getBooleanExtra("tapped", true)
@@ -155,7 +159,8 @@ class DriveService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun begin() {
+    @Volatile private var startHandsFree = false
+    private fun begin(handsFree: Boolean = false) {
         val n = notification()
         if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         else startForeground(1, n)
@@ -163,7 +168,7 @@ class DriveService : Service() {
         running = true
         addressedAt = System.currentTimeMillis()
         Spotify.warmUp(this)
-        worker = Thread({ runCatching { retryPending() }; loop(tapped = true) }, "drive").also { it.start() }
+        worker = Thread({ runCatching { retryPending() }; loop(tapped = !handsFree) }, "drive").also { it.start() }
     }
 
     // A tap means "I want to talk", whatever it was doing.
@@ -201,7 +206,7 @@ class DriveService : Service() {
                 closeMic()
                 Live.set(State.IDLE)
                 if (!waitForTap()) break
-                nextTapped = true
+                nextTapped = !startHandsFree; startHandsFree = false
                 continue
             }
             val heardTapped = nextTapped
@@ -394,6 +399,13 @@ class DriveService : Service() {
         if (pendingPrefix.isNotBlank()) body.put("prefix", pendingPrefix)
         pendingPrefix = ""
         body.put("canContinue", true)
+        // His recent messages (1.29): the server reads them to him itself when
+        // he asks, instead of the phone reading a list out.
+        if (MessageWatcher.allowed(this)) body.put("messages", JSONArray().apply {
+            MessageWatcher.recent(this@DriveService).take(25).forEach { m ->
+                put(JSONObject().put("app", m.app).put("from", m.from).put("text", m.text.take(300)).put("minsAgo", (System.currentTimeMillis() - m.time) / 60_000))
+            }
+        })
         body.put("actFirst", true)
         body.put("splitVoice", true)   // 1.14: first sentence comes back voiced, the rest is fetched while it plays   // 1.13: do commands first, fetch any spoken line afterwards
         val sent = System.currentTimeMillis()
@@ -549,7 +561,7 @@ class DriveService : Service() {
         "open_app" -> openApp(a.optString("app"))
         "timer" -> timer(a.optInt("seconds"), a.optString("label"))
         "read_messages" -> readMessages(a.optString("name"))
-        "character" -> { prefs.marvin = a.optBoolean("on"); outcome(if (prefs.marvin) "Marvin mode on." else "Back to the plain voice."); true }
+        "character" -> { prefs.marvin = a.optBoolean("on"); outcome(if (prefs.marvin) "Marvin is back." else "Plain answers until this conversation ends."); true }
         "reply" -> replyTo(a.optString("name"), a.optString("text"))
         "alarm" -> alarm(a.optString("time"), a.optString("label"))
         "dnd" -> doNotDisturb(a.optBoolean("on", true))
@@ -838,7 +850,7 @@ class DriveService : Service() {
         val history = prefs.history
         val started = prefs.sessionStarted
         prefs.history = JSONArray(); prefs.recent = JSONArray()
-        prefs.marvin = false   // a new conversation starts plain
+        prefs.marvin = true    // a new conversation starts as Marvin (1.29)
         if (history.length() == 0) return
         val body = JSONObject().put("mode", "drive").put("history", history).put("startedAt", started)
         try { Api.call(prefs.key, "/finish", body, 90000) }
