@@ -49,6 +49,7 @@ import kotlin.math.sqrt
 // speak -> do what was asked -> listen again (for its name) or wait for a tap.
 class DriveService : Service() {
     companion object {
+        const val FOLLOW_MS = 8000L      // 1.27 conversation mode
         const val TAP = "tap"     // the drive screen was tapped
         const val STOP = "stop"   // stop listening and write up the notes
 
@@ -77,6 +78,13 @@ class DriveService : Service() {
     @Volatile private var hush = false
     @Volatile private var interrupted = false   // tapped while it was talking: listen to him next
     private var addressedAt = 0L
+    // Conversation mode (1.27, Stewart 11 Dec 2026: "keep listening for a
+    // follow-up without needing Marvin again"): speech that starts within
+    // FOLLOW_MS of its reply needs no name. pendingPrefix holds the first half
+    // of a sentence he paused in ("set my alarm for …").
+    private var replyEndAt = 0L
+    private var followUp = false
+    private var pendingPrefix = ""
     @Volatile private var testWav: Pair<ByteArray, Boolean>? = null
     // The background noise level: the quietest moment of the last two
     // seconds (the gaps between words fall to it), kept from one listen to
@@ -277,7 +285,7 @@ class DriveService : Service() {
                 floor = noise
                 val loud = recentLevels.size >= 4 && level > max(noise * 2, 0.006)
                 Live.level = ((level - noise) / 0.04).coerceIn(0.0, 1.0).toFloat()
-                if (loud) { lastLoud = now; if (!spoke) { spoke = true; kept.addAll(lead); lead.clear() } }
+                if (loud) { lastLoud = now; if (!spoke) { spoke = true; kept.addAll(lead); lead.clear(); if (pendingPrefix.isNotBlank() && now - replyEndAt > 15_000) pendingPrefix = ""; followUp = handsFree && (pendingPrefix.isNotBlank() || now - replyEndAt < FOLLOW_MS) } }
                 // 3. Hands-free over music: once he starts saying something
                 //    clearly louder than the music, dip it for the rest of the
                 //    listen. Only a strong jump counts, so the song's own
@@ -360,6 +368,10 @@ class DriveService : Service() {
             .put("voice", prefs.voiceNow).put("recent", prefs.recent).put("handsFree", !tapped)
         if (nameRule) body.put("wakeName", prefs.wakeName)
         if (!tapped && lastNamed) body.put("named", true)
+        if (!tapped && followUp) body.put("followUp", true)
+        if (pendingPrefix.isNotBlank()) body.put("prefix", pendingPrefix)
+        pendingPrefix = ""
+        body.put("canContinue", true)
         body.put("actFirst", true)
         body.put("splitVoice", true)   // 1.14: first sentence comes back voiced, the rest is fetched while it plays   // 1.13: do commands first, fetch any spoken line afterwards
         val sent = System.currentTimeMillis()
@@ -367,6 +379,12 @@ class DriveService : Service() {
         val heard = r.optString("heard")
         android.util.Log.d("DriveMode", "heard \"$heard\" quiet=${r.optBoolean("quiet")} ignored=${r.optBoolean("ignored")} say \"${r.optString("say")}\" actions=${r.optJSONArray("actions")}")
         if (heard.isBlank()) return
+        if (r.optBoolean("incomplete")) {
+            // He paused mid-sentence: keep listening for the rest, no name needed.
+            pendingPrefix = heard; replyEndAt = System.currentTimeMillis()
+            Api.log(prefs.key, JSONObject().put("event", "incomplete").put("heard", heard))
+            return
+        }
         if (r.optBoolean("ignored")) { Api.log(prefs.key, JSONObject().put("event", "ignored").put("heard", heard)); return }
 
         addressedAt = System.currentTimeMillis()
@@ -378,7 +396,8 @@ class DriveService : Service() {
         prefs.lastAt = System.currentTimeMillis()
         val actions = r.optJSONArray("actions") ?: JSONArray()
         Api.log(prefs.key, JSONObject().put("event", "turn").put("heard", heard).put("said", say).put("actions", actions)
-            .put("server", r.opt("timing")).put("roundTripMs", System.currentTimeMillis() - sent).put("kb", wav.length / 1024).put("noise", noise).put("peak", peak).put("named", lastNamed))
+            .put("server", r.opt("timing")).put("roundTripMs", System.currentTimeMillis() - sent).put("kb", wav.length / 1024).put("noise", noise).put("peak", peak).put("named", lastNamed).put("followUp", followUp)
+            .put("v", runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("?")))
 
         // A plain command: no words, just a chime, and do it (Stewart: "it
         // should just put the song on"). It only talks for conversation.
@@ -392,8 +411,12 @@ class DriveService : Service() {
         } else if (r.optBoolean("speakAfter")) {
             // 1.13 (Stewart, 10 Dec: "the gap is too long"): do it first, then
             // say the line, fetched now so the command never waits on the voice.
-            for (i in 0 until actions.length()) act(actions.getJSONObject(i))
-            val line = r.optString("say")
+            var ok = true
+            for (i in 0 until actions.length()) ok = act(actions.getJSONObject(i)) && ok
+            // Never claim it worked when it didn't (Stewart, 11 Dec: "it said
+            // the alarm was set, but there was no alarm").
+            val line = if (ok) r.optString("say") else "Sorry, that didn't work."
+            if (!ok) { val h = prefs.history; h.put(JSONObject().put("role", "assistant").put("text", "(That didn't work: ${prefs.recent.optString(prefs.recent.length() - 1)})")); prefs.history = h }
             if (line.isNotBlank()) runCatching { Api.call(prefs.key, "/speak", JSONObject().put("text", line).put("voice", prefs.voiceNow)).optString("audio") }
                 .onSuccess { speak(it) }.onFailure { Chime.done() }
         } else {
@@ -419,8 +442,9 @@ class DriveService : Service() {
 
         // "Jarvis, stop listening" (9 Dec 2026): the mic goes off completely,
         // as if he'd tapped Stop in the notification. The notes are written up.
-        if (r.optBoolean("stop")) { addressedAt = 0; shutDown(); return }
-        if (r.optBoolean("end")) { addressedAt = 0; Live.set(State.IDLE); finishSession() }
+        replyEndAt = System.currentTimeMillis()
+        if (r.optBoolean("stop")) { addressedAt = 0; replyEndAt = 0; shutDown(); return }
+        if (r.optBoolean("end")) { addressedAt = 0; replyEndAt = 0; Live.set(State.IDLE); finishSession() }
     }
 
     // ---------------- Messages (1.24) ----------------
@@ -650,6 +674,19 @@ class DriveService : Service() {
                 .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
                 .apply { if (label.isNotBlank()) putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label) }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            // Check the Clock app really made it: its alarms show up as the
+            // phone's next alarm. If the next one is the time asked for (or an
+            // earlier one, which hides it), it's there.
+            val want = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, min); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                if (timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
+            }.timeInMillis
+            val am = getSystemService(android.app.AlarmManager::class.java)
+            var next = 0L
+            for (i in 0 until 12) { next = am.nextAlarmClock?.triggerTime ?: 0L; if (next != 0L && next <= want + 60_000) break; Thread.sleep(250) }
+            if (next == 0L || next > want + 60_000) {
+                outcome("Clock: asked the Clock app for a %02d:%02d alarm, but it didn't appear. Tell him it didn't work.".format(h, min)); Chime.problem(); return false
+            }
             outcome("Clock: alarm set for %02d:%02d".format(h, min) + (if (label.isNotBlank()) " ($label)." else "."))
             true
         } catch (e: Exception) { outcome("Clock: couldn't set the alarm (${e.message})."); Chime.problem(); false }
