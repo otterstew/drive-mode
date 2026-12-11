@@ -504,6 +504,7 @@ class DriveService : Service() {
         "character" -> { prefs.marvin = a.optBoolean("on"); outcome(if (prefs.marvin) "Marvin mode on." else "Back to the plain voice."); true }
         "reply" -> replyTo(a.optString("name"), a.optString("text"))
         "alarm" -> alarm(a.optString("time"), a.optString("label"))
+        "dnd" -> doNotDisturb(a.optBoolean("on", true))
         "whatsapp" -> whatsapp(a.optString("name"), a.optString("text"))
         "whatsapp_voice" -> whatsappVoice(a.optString("name"), a.optString("text"))
         else -> true
@@ -604,6 +605,26 @@ class DriveService : Service() {
     // "Marvin, open Waking Up": any app with a home-screen icon, by its name.
     // Timers and alarms go to the phone's Clock app without showing it (11 Dec
     // 2026: renovation work with the phone in his pocket).
+    // Do Not Disturb on/off by voice (1.26, Stewart 11 Dec 2026). Uses the
+    // "Do Not Disturb access" grant if he gave it, else the notification access
+    // Murmur already has for messages (a listener may set the filter too).
+    // Alarms still ring: "on" means Priority only, Android's normal DND.
+    private fun doNotDisturb(on: Boolean): Boolean {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        val filter = if (on) android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY else android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+        val done = when {
+            nm.isNotificationPolicyAccessGranted -> runCatching { nm.setInterruptionFilter(filter) }.isSuccess
+            MessageWatcher.live != null -> runCatching { MessageWatcher.live!!.requestInterruptionFilter(filter) }.isSuccess
+            else -> false
+        }
+        if (!done) {
+            outcome("Do Not Disturb: Murmur isn't allowed to change it. Tell him to tap \"Do Not Disturb\" in Murmur's Settings.")
+            Chime.problem(); return false
+        }
+        outcome(if (on) "Do Not Disturb is on (alarms still ring)." else "Do Not Disturb is off.")
+        return true
+    }
+
     private fun timer(seconds: Int, label: String): Boolean {
         if (seconds <= 0) return false
         return try {

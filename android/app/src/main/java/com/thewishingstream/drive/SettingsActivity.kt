@@ -90,6 +90,7 @@ class SettingsActivity : Activity() {
         }
         // 1.24: messages read out while it listens, and voice replies.
         step("Read messages", MessageWatcher.allowed(this), "So \u201C${prefs.wakeName}, any messages?\u201D reads your WhatsApp and texts (only when you ask), and can send your replies. Tap, then turn on Murmur.") { MessageWatcher.askAccess(this) }
+        step("Do Not Disturb", getSystemService(android.app.NotificationManager::class.java).isNotificationPolicyAccessGranted, "So \u201C${prefs.wakeName}, turn on Do Not Disturb\u201D works. Tap, then turn on Murmur.") { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
         step("Spotify", Spotify.signedIn(this), "Paste the client ID from the Spotify developer dashboard, then connect.")
         field(prefs.spotifyClientId, hint = "Spotify client ID") { prefs.spotifyClientId = it }
         button(if (Spotify.signedIn(this)) "Connect Spotify again" else "Connect Spotify") {

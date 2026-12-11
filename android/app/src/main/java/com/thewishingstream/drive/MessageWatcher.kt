@@ -19,6 +19,8 @@ import java.util.concurrent.ConcurrentLinkedQueue
 // chat without the screen. Nothing is stored beyond the last few senders,
 // in memory only.
 class MessageWatcher : NotificationListenerService() {
+    override fun onListenerConnected() { live = this }
+    override fun onListenerDisconnected() { if (live === this) live = null }
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val app = APPS[sbn.packageName] ?: return
         val n = sbn.notification
@@ -48,6 +50,7 @@ class MessageWatcher : NotificationListenerService() {
         )
         // WhatsApp's own housekeeping lines, not messages.
         private val SKIP = Regex("^(\\d+ new messages?|Checking for new messages|.*missed (voice|video) call)", RegexOption.IGNORE_CASE)
+        @Volatile var live: MessageWatcher? = null   // for Do Not Disturb (1.26)
         val latest = java.util.concurrent.LinkedBlockingDeque<Message>()
         val incoming = ConcurrentLinkedQueue<Message>()
 
