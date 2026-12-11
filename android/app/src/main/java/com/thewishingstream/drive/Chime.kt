@@ -12,12 +12,16 @@ import kotlin.math.sin
 // "Done": a command (music, directions) was carried out without words.
 // "Problem": falling notes; something didn't work (no signal, Spotify refused).
 object Chime {
-    fun listening() = play(floatArrayOf(587f), 0.2f)    // one soft note: "go ahead"
+    // The always-open mic (1.28) skips its own chimes, except "go ahead",
+    // which plays while he's still talking.
+    @Volatile var playingUntil = 0L
+    fun listening() = play(floatArrayOf(587f), 0.2f, mute = false)    // one soft note: "go ahead"
     fun heard() = play(floatArrayOf(660f, 880f), 0.25f)
     fun done() = play(floatArrayOf(784f, 1175f), 0.35f)
     fun problem() = play(floatArrayOf(523f, 392f), 0.35f)
 
-    private fun play(freqs: FloatArray, volume: Float) {
+    private fun play(freqs: FloatArray, volume: Float, mute: Boolean = true) {
+        if (mute) playingUntil = System.currentTimeMillis() + (freqs.size * 130L) + 350
         Thread {
             val rate = 22050
             val note = (rate * 0.13).toInt()

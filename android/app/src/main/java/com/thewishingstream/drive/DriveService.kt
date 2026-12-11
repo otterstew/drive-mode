@@ -56,8 +56,9 @@ class DriveService : Service() {
         fun tap(ctx: Context) = ctx.startForegroundService(Intent(ctx, DriveService::class.java).setAction(TAP))
         fun stop(ctx: Context) = ctx.startService(Intent(ctx, DriveService::class.java).setAction(STOP))
 
-        private const val RATE = 16000
-        private const val FRAME = 1024                    // 64 ms
+        private const val RATE = Mic.RATE
+        private const val FRAME = Mic.FRAME               // 64 ms
+        private const val NAME_PAUSE_MS = 4000L           // after a bare "Marvin", wait this long for the rest
         private const val WAIT_MS = 9000L                 // tapped: give up if nothing is said
         private const val MAX_MS = 45000L                 // longest single turn (music can hide the end of speech)
         private const val HANDS_FREE_MAX_MS = 15000L      // hands-free: send at least this often, even over music
@@ -83,6 +84,9 @@ class DriveService : Service() {
     // FOLLOW_MS of its reply needs no name. pendingPrefix holds the first half
     // of a sentence he paused in ("set my alarm for …").
     private var replyEndAt = 0L
+    private var lastListenEnd = 0L
+    @Volatile private var mic: Mic? = null
+    private fun closeMic() { mic?.close(); mic = null }
     private var followUp = false
     private var pendingPrefix = ""
     @Volatile private var testWav: Pair<ByteArray, Boolean>? = null
@@ -115,6 +119,18 @@ class DriveService : Service() {
                 testWav = File(filesDir, intent.getStringExtra("wav") ?: "test.wav").readBytes() to intent.getBooleanExtra("tapped", true)
                 if (!running) begin() else if (Live.state == State.IDLE) taps.offer(true)
             }
+            // Debug builds only: play a WAV into the always-open mic in real time,
+            // as if he'd said it (1.28), to test hands-free listening end to end.
+            "inject" -> if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) Thread {
+                val bytes = File(filesDir, intent.getStringExtra("wav") ?: "test.wav").readBytes()
+                val pcm = ShortArray((bytes.size - 44) / 2) { i -> ((bytes[44 + 2 * i + 1].toInt() shl 8) or (bytes[44 + 2 * i].toInt() and 0xff)).toShort() }
+                val until = System.currentTimeMillis() + 10_000
+                while (mic == null && System.currentTimeMillis() < until) Thread.sleep(50)
+                android.util.Log.d("DriveMode", "inject start ${System.currentTimeMillis()}")
+                var i = 0
+                while (i < pcm.size) { val n = minOf(FRAME, pcm.size - i); mic?.inject(pcm.copyOfRange(i, i + n)); i += n; Thread.sleep(64) }
+                android.util.Log.d("DriveMode", "inject end ${System.currentTimeMillis()}")
+            }.start()
             // Debug builds only: run the phone's wake word over a WAV file and log what it heard.
             "waketest" -> if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) Thread {
                 val until = System.currentTimeMillis() + 60_000
@@ -182,6 +198,7 @@ class DriveService : Service() {
         var nextTapped = tapped
         while (running) {
             if (!nextTapped && !listeningForName()) {
+                closeMic()
                 Live.set(State.IDLE)
                 if (!waitForTap()) break
                 nextTapped = true
@@ -202,6 +219,7 @@ class DriveService : Service() {
             catch (e: Api.Locked) { locked(); break }
             catch (e: Exception) { android.util.Log.w("DriveMode", "turn failed", e); Live.set(State.IDLE); Chime.problem(); Api.log(prefs.key, JSONObject().put("event", "error").put("error", e.message)) }
         }
+        closeMic()
         Live.set(State.IDLE)
     }
 
@@ -230,23 +248,21 @@ class DriveService : Service() {
     // Returns the WAV (base64) and whether he tapped part-way through, or null
     // if nothing was said.
     private fun record(tapped: Boolean): Pair<String, Boolean>? {
+        val recordEntry = System.currentTimeMillis(); var firstFrameAt = 0L
         testWav?.let { (bytes, t) -> testWav = null; Live.set(State.LISTENING); Thread.sleep(500); return Base64.encodeToString(bytes, Base64.NO_WRAP) to (t || tapped) }
         val handsFree = !tapped
         if (tapped) Chime.listening()
         Live.set(State.LISTENING, waiting = handsFree && prefs.afterAnswer == "name")
         sendNow = false; switchToTapped = false
-        val size = max(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), FRAME * 4)
-        val rec = try {
-            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size)
-        } catch (e: SecurityException) { Chime.problem(); running = false; return null }
-        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); Chime.problem(); Thread.sleep(2000); return null }
+        // One mic kept open across listens (1.28); a tap starts afresh.
+        val rec = mic ?: Mic.open()?.also { mic = it } ?: run { Chime.problem(); if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) running = false else Thread.sleep(2000); return null }
+        if (tapped) rec.clear()
         // 8 Dec 2026 (Stewart: "it doesn't seem to hear when music is on").
         // 1. The phone's own echo cancelling and noise suppression, where it
         //    has them, take some of the music out of what the mic hears. How
         //    much depends on the phone, and on whether the music comes out of
         //    the phone or the car's speakers.
-        val aec = runCatching { if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true } else null }.getOrNull()
-        val ns = runCatching { if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(rec.audioSessionId)?.apply { enabled = true } else null }.getOrNull()
+        val aec = rec.aec; val ns = rec.ns
         if (!effectsLogged) { effectsLogged = true; Api.log(prefs.key, JSONObject().put("event", "mic-effects").put("aec", aec != null).put("ns", ns != null)) }
         // 2. Tapped with music on: the music dips while he talks, so his words
         //    are clear and the end of what he says can be heard. It comes back
@@ -267,15 +283,18 @@ class DriveService : Service() {
         val kept = ArrayList<ShortArray>()
         val began = System.currentTimeMillis()
         peak = 0.0
-        var floor = 0.0; var spoke = false; var lastLoud = 0L; var tappedMidway = false; var restart = false
+        var floor = 0.0; var spoke = false; var lastLoud = 0L; var firstLoud = 0L; var tappedMidway = false; var restart = false
         val pause = prefs.pauseMs
         try {
-            rec.startRecording()
+            var frames = 0L
             while (running) {
-                val buf = ShortArray(FRAME)
-                val n = rec.read(buf, 0, FRAME)
-                if (n <= 0) continue
-                val now = System.currentTimeMillis()
+                val buf = rec.next() ?: continue
+                val n = buf.size
+                if (firstFrameAt == 0L) { firstFrameAt = System.currentTimeMillis(); android.util.Log.d("DriveMode", "mic-gap ${firstFrameAt - lastListenEnd} ms (record start ${firstFrameAt - recordEntry} ms, ${rec.backlog()} frames waiting)") }
+                // Time by the audio itself, not the clock: frames that waited in
+                // the queue while the server worked are caught up on quickly.
+                frames += n
+                val now = began + frames * 1000 / RATE
                 var sum = 0.0
                 for (i in 0 until n) { val v = buf[i] / 32768.0; sum += v * v }
                 val level = sqrt(sum / n)
@@ -285,7 +304,7 @@ class DriveService : Service() {
                 floor = noise
                 val loud = recentLevels.size >= 4 && level > max(noise * 2, 0.006)
                 Live.level = ((level - noise) / 0.04).coerceIn(0.0, 1.0).toFloat()
-                if (loud) { lastLoud = now; if (!spoke) { spoke = true; kept.addAll(lead); lead.clear(); if (pendingPrefix.isNotBlank() && now - replyEndAt > 15_000) pendingPrefix = ""; followUp = handsFree && (pendingPrefix.isNotBlank() || now - replyEndAt < FOLLOW_MS) } }
+                if (loud) { lastLoud = now; if (!spoke) { spoke = true; firstLoud = now; kept.addAll(lead); lead.clear(); if (pendingPrefix.isNotBlank() && now - replyEndAt > 15_000) pendingPrefix = ""; followUp = handsFree && (pendingPrefix.isNotBlank() || now - replyEndAt < FOLLOW_MS) } }
                 // 3. Hands-free over music: once he starts saying something
                 //    clearly louder than the music, dip it for the rest of the
                 //    listen. Only a strong jump counts, so the song's own
@@ -301,6 +320,7 @@ class DriveService : Service() {
                     val has = WakeWord.hasName(if (fin) wake.result else wake.partialResult, wakeName)
                     if (has && !heardName) {
                         heardName = true
+                        android.util.Log.d("DriveMode", "name heard at audio ${now - began} ms, behind real time by ${System.currentTimeMillis() - now} ms")
                         Chime.listening()
                         if (musicOn && !dipped) {
                             dipped = true
@@ -310,7 +330,7 @@ class DriveService : Service() {
                         }
                     }
                     if (fin) { if (has) named = true else heardName = false }   // a final "marvellous" undoes a partial "Marvin"
-                    if (heardName && !spoke) { spoke = true; lastLoud = now; kept.addAll(lead); lead.clear() }
+                    if (heardName && !spoke) { spoke = true; lastLoud = now; firstLoud = now; kept.addAll(lead); lead.clear() }
                 }
                 if (spoke) kept.add(buf) else { lead.addLast(buf); while (lead.size > 16) lead.removeFirst() }
 
@@ -323,16 +343,18 @@ class DriveService : Service() {
                 // A tap sends what it has; with nothing heard yet it keeps listening.
                 if (sendNow) { sendNow = false; if (spoke) return wav(kept) to true }
                 val limit = if (handsFree && !tappedMidway) HANDS_FREE_MAX_MS else MAX_MS
-                if (spoke && now - lastLoud > pause) return wav(kept) to tappedMidway
+                // "Marvin …" then a pause: wait longer for the rest instead of
+                // answering the bare name (1.28, Stewart 11 Dec 2026).
+                val nameOnly = heardName && !tappedMidway && lastLoud - firstLoud < 1100
+                if (spoke && now - lastLoud > (if (nameOnly) NAME_PAUSE_MS else pause)) return wav(kept) to tappedMidway
                 if (!spoke && now - began > WAIT_MS) return null
                 if (now - began > limit) return if (spoke) wav(kept) to tappedMidway else null
             }
         } finally {
+            lastListenEnd = System.currentTimeMillis()
             android.util.Log.d("DriveMode", "listened ${System.currentTimeMillis() - began} ms: noise %.4f peak %.4f spoke $spoke".format(floor, peak))
             // He tapped but nothing counted as speech: report the levels, for tuning.
             if (tapped && !spoke && running) Api.log(prefs.key, JSONObject().put("event", "unheard").put("noise", floor).put("peak", peak))
-            runCatching { rec.stop() }; rec.release()
-            runCatching { aec?.release() }; runCatching { ns?.release() }
             if (wake != null) {
                 if (!named && heardName) named = WakeWord.hasName(runCatching { wake.finalResult }.getOrDefault(""), wakeName)
                 lastNamed = named
@@ -497,6 +519,7 @@ class DriveService : Service() {
         val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
         audio.requestAudioFocus(focus)
         hush = false
+        mic?.muted = true
         Live.set(State.SPEAKING)
         val done = CountDownLatch(1)
         val player = MediaPlayer()
@@ -512,6 +535,7 @@ class DriveService : Service() {
         } finally {
             runCatching { player.stop() }; player.release()
             audio.abandonAudioFocusRequest(focus)
+            mic?.let { it.mutedUntil = System.currentTimeMillis() + 250; it.muted = false }
         }
     }
 
