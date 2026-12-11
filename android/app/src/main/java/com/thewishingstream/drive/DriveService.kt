@@ -135,7 +135,7 @@ class DriveService : Service() {
         val n = notification()
         if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         else startForeground(1, n)
-        wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "drive:listening").apply { acquire(6 * 60 * 60 * 1000L) }
+        wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "drive:listening").apply { acquire(12 * 60 * 60 * 1000L) }   // 12 h: a working day in his pocket (11 Dec 2026)
         running = true
         addressedAt = System.currentTimeMillis()
         Spotify.warmUp(this)
@@ -490,7 +490,7 @@ class DriveService : Service() {
         val digits = waNumber(number)
         return try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits" + if (text.isNotBlank()) "?text=" + Uri.encode(text) else "")).setPackage("com.whatsapp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            outcome("WhatsApp: opened the chat with $person" + (if (text.isNotBlank()) " with the message typed in; he presses send." else "."))
+            outcome("WhatsApp: opened the chat with $person" + (if (text.isNotBlank()) " with the message typed in; he presses send." else ".") + lockedNote())
             true
         } catch (e: Exception) { outcome("WhatsApp: couldn't open a chat with $person (${e.message})."); Chime.problem(); false }
     }
@@ -509,7 +509,7 @@ class DriveService : Service() {
             if (!audio.startsWith("data:")) throw Exception("no voice came back")
             val (file, mime) = VoiceNote.make(this, audio)
             VoiceNote.share(this, file, mime, waNumber(number))
-            outcome("WhatsApp: a voice message to $person is ready in their chat; he presses send.")
+            outcome("WhatsApp: a voice message to $person is ready in their chat; he presses send." + lockedNote())
             Api.log(prefs.key, JSONObject().put("event", "whatsapp-voice").put("kb", file.length() / 1024))
             true
         } catch (e: Exception) { outcome("WhatsApp: couldn't make the voice message for $person (${e.message})."); Chime.problem(); false }
@@ -572,9 +572,12 @@ class DriveService : Service() {
         return try {
             val info = hit.first.activityInfo
             startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(info.packageName, info.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            outcome("Phone: opened ${hit.second}."); true
+            outcome("Phone: opened ${hit.second}." + lockedNote()); true
         } catch (e: Exception) { outcome("Phone: couldn't open ${hit.second} (${e.message})."); Chime.problem(); false }
     }
+
+    // The phone is locked (in his pocket): apps open behind the lock screen.
+    private fun lockedNote() = if (getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) " The phone is locked, so he'll see it when he unlocks it; tell him so in a few words." else ""
 
     private fun canOpenApps() = Live.screenVisible || Settings.canDrawOverlays(this)
 
@@ -595,7 +598,7 @@ class DriveService : Service() {
                 // Maps missing or disabled: any app that can search a place.
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(dest))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            outcome("Maps: opened directions to $dest."); true
+            outcome("Maps: opened directions to $dest." + lockedNote()); true
         } catch (e: Exception) { outcome("Maps: could not open directions to $dest (${e.message})."); Chime.problem(); false }
     }
 
@@ -710,6 +713,8 @@ class DriveService : Service() {
         nm.createNotificationChannel(NotificationChannel("drive", "Listening", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, DriveService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
+        // "Talk" works from the lock screen (1.19, Stewart: phone locked in his pocket).
+        val talk = PendingIntent.getService(this, 2, Intent(this, DriveService::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, "drive")
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(getColor(R.color.accent))
@@ -717,6 +722,8 @@ class DriveService : Service() {
             .setContentText("Say “${prefs.wakeName}”, or tap to open")
             .setContentIntent(open)
             .setOngoing(true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_stat), "Talk", talk).build())
             .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_stat), "Stop", stop).build())
             .build()
     }
