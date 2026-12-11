@@ -84,6 +84,10 @@ class SettingsActivity : Activity() {
         step("Contacts and calls", granted(Manifest.permission.READ_CONTACTS) && granted(Manifest.permission.CALL_PHONE), "So “Marvin, call Trisha” finds her and rings.") {
             requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE), 3)
         }
+        // 1.20: so the battery saver doesn't stop it in his pocket (Stewart, 11 Dec 2026).
+        step("Keep listening when locked", getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName), "So the battery saver doesn't stop it while the phone is locked in your pocket. Tap, then Allow.") {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName")))
+        }
         step("Spotify", Spotify.signedIn(this), "Paste the client ID from the Spotify developer dashboard, then connect.")
         field(prefs.spotifyClientId, hint = "Spotify client ID") { prefs.spotifyClientId = it }
         button(if (Spotify.signedIn(this)) "Connect Spotify again" else "Connect Spotify") {
