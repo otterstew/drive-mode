@@ -173,6 +173,7 @@ class DriveService : Service() {
     private fun loop(tapped: Boolean) {
         var nextTapped = tapped
         while (running) {
+            if (!nextTapped && listeningForName()) runCatching { announceMessages() }
             if (!nextTapped && !listeningForName()) {
                 Live.set(State.IDLE)
                 if (!waitForTap()) break
@@ -314,6 +315,8 @@ class DriveService : Service() {
                 }
                 // A tap sends what it has; with nothing heard yet it keeps listening.
                 if (sendNow) { sendNow = false; if (spoke) return wav(kept) to true }
+                // A message came in while it waited for its name: stop and read it out.
+                if (handsFree && !spoke && !heardName && MessageWatcher.incoming.isNotEmpty()) return null
                 val limit = if (handsFree && !tappedMidway) HANDS_FREE_MAX_MS else MAX_MS
                 if (spoke && now - lastLoud > pause) return wav(kept) to tappedMidway
                 if (!spoke && now - began > WAIT_MS) return null
@@ -423,6 +426,40 @@ class DriveService : Service() {
         if (r.optBoolean("end")) { addressedAt = 0; Live.set(State.IDLE); finishSession() }
     }
 
+    // ---------------- Messages (1.24) ----------------
+
+    // New WhatsApp / text messages, read out between turns while it waits for
+    // its name. They go into the conversation, so "Marvin, reply saying …"
+    // knows who to answer.
+    private fun announceMessages() {
+        if (!prefs.readMessages) { MessageWatcher.incoming.clear(); return }
+        var m = MessageWatcher.incoming.poll() ?: return
+        val history = prefs.history
+        while (running) {
+            val words = m.text.take(400)
+            val line = "${m.from}, on ${m.app}: $words"
+            Chime.listening()
+            runCatching { Api.call(prefs.key, "/speak", JSONObject().put("text", line).put("voice", prefs.voice)).optString("audio") }
+                .onSuccess { speak(it) }
+            history.put(JSONObject().put("role", "assistant").put("text", "(New message read out) $line"))
+            m = MessageWatcher.incoming.poll() ?: break
+        }
+        prefs.history = history
+        prefs.lastAt = System.currentTimeMillis()
+        addressedAt = System.currentTimeMillis()   // keeps it listening for "reply saying …"
+    }
+
+    private fun replyTo(name: String, text: String): Boolean {
+        if (text.isBlank()) return false
+        val m = MessageWatcher.find(name)
+        if (m == null) { outcome("Reply: no recent message from ${name.ifBlank { "anyone" }} that can be answered from here. Offer to open WhatsApp instead."); Chime.problem(); return false }
+        return if (MessageWatcher.reply(this, m, text)) {
+            outcome("Reply sent to ${m.chat} on ${m.app}: \"$text\"")
+            Api.log(prefs.key, JSONObject().put("event", "reply-sent").put("app", m.app))
+            true
+        } else { outcome("Reply to ${m.chat}: ${m.app} didn't take it."); Chime.problem(); false }
+    }
+
     // ---------------- Speaking ----------------
 
     private fun speak(dataUrl: String) {
@@ -462,6 +499,7 @@ class DriveService : Service() {
         "call" -> call(a.optString("name"), a.optString("which"))
         "open_app" -> openApp(a.optString("app"))
         "timer" -> timer(a.optInt("seconds"), a.optString("label"))
+        "reply" -> replyTo(a.optString("name"), a.optString("text"))
         "alarm" -> alarm(a.optString("time"), a.optString("label"))
         "whatsapp" -> whatsapp(a.optString("name"), a.optString("text"))
         "whatsapp_voice" -> whatsappVoice(a.optString("name"), a.optString("text"))
