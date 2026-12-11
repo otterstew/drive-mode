@@ -462,6 +462,7 @@ class DriveService : Service() {
         "call" -> call(a.optString("name"), a.optString("which"))
         "open_app" -> openApp(a.optString("app"))
         "whatsapp" -> whatsapp(a.optString("name"), a.optString("text"))
+        "whatsapp_voice" -> whatsappVoice(a.optString("name"), a.optString("text"))
         else -> true
     }
 
@@ -486,12 +487,32 @@ class DriveService : Service() {
     private fun whatsapp(name: String, text: String): Boolean {
         val (person, number) = contactNumber(name, "mobile") ?: return false
         if (!canOpenApps()) { outcome("WhatsApp: couldn't open from the background. Tell him to allow it in Murmur's settings."); Chime.problem(); return false }
-        val digits = number.filter { it.isDigit() || it == '+' }.let { if (it.startsWith("+")) it.drop(1) else if (it.startsWith("00")) it.drop(2) else if (it.startsWith("0")) "44" + it.drop(1) else it }
+        val digits = waNumber(number)
         return try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits" + if (text.isNotBlank()) "?text=" + Uri.encode(text) else "")).setPackage("com.whatsapp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             outcome("WhatsApp: opened the chat with $person" + (if (text.isNotBlank()) " with the message typed in; he presses send." else "."))
             true
         } catch (e: Exception) { outcome("WhatsApp: couldn't open a chat with $person (${e.message})."); Chime.problem(); false }
+    }
+
+    // +44 7700 900123 / 07700 900123 -> 447700900123 (WhatsApp's form).
+    private fun waNumber(number: String) = number.filter { it.isDigit() || it == '+' }.let { if (it.startsWith("+")) it.drop(1) else if (it.startsWith("00")) it.drop(2) else if (it.startsWith("0")) "44" + it.drop(1) else it }
+
+    // "Marvin, send Dave a voice message saying …": Marvin says it, in his
+    // voice, and it goes to Dave's WhatsApp chat ready to send.
+    private fun whatsappVoice(name: String, text: String): Boolean {
+        if (text.isBlank()) return false
+        val (person, number) = contactNumber(name, "mobile") ?: return false
+        if (!canOpenApps()) { outcome("WhatsApp: couldn't open from the background. Tell him to allow it in Murmur's settings."); Chime.problem(); return false }
+        return try {
+            val audio = Api.call(prefs.key, "/speak", JSONObject().put("text", text).put("voice", prefs.voice)).optString("audio")
+            if (!audio.startsWith("data:")) throw Exception("no voice came back")
+            val (file, mime) = VoiceNote.make(this, audio)
+            VoiceNote.share(this, file, mime, waNumber(number))
+            outcome("WhatsApp: a voice message to $person is ready in their chat; he presses send.")
+            Api.log(prefs.key, JSONObject().put("event", "whatsapp-voice").put("kb", file.length() / 1024))
+            true
+        } catch (e: Exception) { outcome("WhatsApp: couldn't make the voice message for $person (${e.message})."); Chime.problem(); false }
     }
 
     // The best phone number for a contact he named, or null (with the reason

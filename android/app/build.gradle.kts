@@ -10,8 +10,8 @@ android {
         applicationId = "com.thewishingstream.drive"
         minSdk = 29
         targetSdk = 35
-        versionCode = 21
-        versionName = "1.17"
+        versionCode = 22
+        versionName = "1.18"
         // Phones only: Vosk ships its engine for emulators and old chips too,
         // which would double the app's size.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -32,6 +32,7 @@ dependencies {
     // Spotify App Remote: controls the Spotify app without bringing it to the front.
     implementation(files("libs/spotify-app-remote-release-0.8.0.aar"))
     implementation("com.google.code.gson:gson:2.11.0")
+    implementation("androidx.core:core-ktx:1.13.1")
     // Steps for the Health app: Health Connect (daily totals) and a periodic job to send them.
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
