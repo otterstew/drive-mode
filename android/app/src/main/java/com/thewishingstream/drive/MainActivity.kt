@@ -66,7 +66,7 @@ class MainActivity : Activity() {
             addView(orb)
             addView(stopHint, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(40) })
-        })
+        }.padForSystemBars())
         showStop()
         handle(intent)
     }

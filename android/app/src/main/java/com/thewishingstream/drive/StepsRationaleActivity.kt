@@ -19,6 +19,6 @@ class StepsRationaleActivity : Activity() {
                     "It reads nothing else from Health Connect, never writes to it, and sends only one number a day. " +
                     "Turn it off any time in Health Connect."
             })
-        })
+        }.padForSystemBars())
     }
 }

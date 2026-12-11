@@ -64,7 +64,7 @@ class SettingsActivity : Activity() {
 
     private fun build() {
         col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(28), dp(20), dp(40)) }
-        setContentView(ScrollView(this).apply { addView(col) })
+        setContentView(ScrollView(this).apply { addView(col) }.padForSystemBars())
 
         heading("Murmur", 30)
         if (intent.getBooleanExtra("locked", false) && prefs.key.isNotBlank()) note("The server didn't accept the drive key. Scan the QR code on the Mac again.")
