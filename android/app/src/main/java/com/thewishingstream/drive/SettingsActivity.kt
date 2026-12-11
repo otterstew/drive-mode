@@ -115,7 +115,7 @@ class SettingsActivity : Activity() {
 
         heading("Voice", 22)
         val voices = RadioGroup(this); col.addView(voices)
-        listOf("eleven" to "ElevenLabs, male (most lifelike)", "gemini" to "Gemini, male", "gemini_f" to "Gemini, female").forEach { (id, l) -> radio(voices, id, l, prefs.voice) { prefs.voice = id } }
+        listOf("eleven" to "ElevenLabs, male (most lifelike)", "gemini" to "Gemini, male", "gemini_f" to "Gemini, female").forEach { (id, l) -> radio(voices, id, l, prefs.voiceNow) { prefs.voice = id } }
         loadVoices(voices)
         label("Volume")
         col.addView(SeekBar(this).apply {
@@ -308,7 +308,8 @@ class SettingsActivity : Activity() {
                 group.removeAllViews()
                 for (i in 0 until list.length()) {
                     val v = list.getJSONObject(i); val id = v.getString("id")
-                    radio(group, id, v.getString("label"), prefs.voice) { prefs.voice = id }
+                    if (id == "gloomy") continue   // Marvin comes on request now ("Marvin, be Marvin"), not as a setting (1.25)
+                    radio(group, id, v.getString("label"), prefs.voiceNow) { prefs.voice = id }
                 }
             }
         }.start()

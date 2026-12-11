@@ -20,6 +20,11 @@ class Prefs(ctx: Context) {
     // name: hands-free only when he says the name; keep: the AI guesses; tap: only after a tap
     var afterAnswer: String get() = str("afterAnswer", "name"); set(v) = put("afterAnswer", v)
     var voice: String get() = str("voice", "eleven"); set(v) = put("voice", v)
+    // Marvin, the gloomy robot, only when he asks (1.25, Stewart 11 Dec 2026):
+    // "Marvin, be Marvin" turns it on; "normal mode" or the end of the
+    // conversation turns it off. The plain voice is the one chosen in Settings.
+    var marvin: Boolean get() = p.getBoolean("marvinMode", false); set(v) = p.edit().putBoolean("marvinMode", v).apply()
+    val voiceNow: String get() = if (marvin) "gloomy" else voice.takeIf { it != "gloomy" } ?: "eleven"
     // "Normal" was 1.5 s until 1.13; now 1.2 s, so it answers sooner (10 Dec 2026).
     var pauseMs: Long get() = p.getLong("pauseMs", 1200).let { if (it == 1500L) 1200L else it }; set(v) = p.edit().putLong("pauseMs", v).apply()
     // How long it keeps listening for its name after the last thing said to it. 0: until stopped.

@@ -357,7 +357,7 @@ class DriveService : Service() {
         val nameRule = prefs.afterAnswer == "name"
         val body = JSONObject()
             .put("mode", "drive").put("history", prefs.history).put("audio", wav)
-            .put("voice", prefs.voice).put("recent", prefs.recent).put("handsFree", !tapped)
+            .put("voice", prefs.voiceNow).put("recent", prefs.recent).put("handsFree", !tapped)
         if (nameRule) body.put("wakeName", prefs.wakeName)
         if (!tapped && lastNamed) body.put("named", true)
         body.put("actFirst", true)
@@ -394,14 +394,14 @@ class DriveService : Service() {
             // say the line, fetched now so the command never waits on the voice.
             for (i in 0 until actions.length()) act(actions.getJSONObject(i))
             val line = r.optString("say")
-            if (line.isNotBlank()) runCatching { Api.call(prefs.key, "/speak", JSONObject().put("text", line).put("voice", prefs.voice)).optString("audio") }
+            if (line.isNotBlank()) runCatching { Api.call(prefs.key, "/speak", JSONObject().put("text", line).put("voice", prefs.voiceNow)).optString("audio") }
                 .onSuccess { speak(it) }.onFailure { Chime.done() }
         } else {
             // 1.14 (Stewart, 10 Dec: "faster answers"): the first sentence is
             // played as soon as it arrives; the other sentences are all asked
             // for at once, in parallel, and played in order behind it.
             val parts = r.optJSONArray("restParts") ?: JSONArray().apply { r.optString("rest").takeIf { it.isNotBlank() }?.let { put(it) } }
-            val voice = prefs.voice
+            val voice = prefs.voiceNow
             val later = (0 until parts.length()).map { i ->
                 java.util.concurrent.CompletableFuture.supplyAsync {
                     runCatching { Api.call(prefs.key, "/speak", JSONObject().put("text", parts.getString(i)).put("voice", voice)).optString("audio") }.getOrDefault("")
@@ -441,7 +441,7 @@ class DriveService : Service() {
             else (if (fresh.isEmpty()) listOf("No new ones. The latest:") else emptyList()) + list.map { "${it.from}, on ${it.app}: ${it.text.take(400)}" }
         for (line in lines) {
             if (hush || !running) break
-            runCatching { Api.call(prefs.key, "/speak", JSONObject().put("text", line).put("voice", prefs.voice)).optString("audio") }.onSuccess { speak(it) }
+            runCatching { Api.call(prefs.key, "/speak", JSONObject().put("text", line).put("voice", prefs.voiceNow)).optString("audio") }.onSuccess { speak(it) }
             history.put(JSONObject().put("role", "assistant").put("text", "(Message read out) $line"))
         }
         prefs.history = history
@@ -501,6 +501,7 @@ class DriveService : Service() {
         "open_app" -> openApp(a.optString("app"))
         "timer" -> timer(a.optInt("seconds"), a.optString("label"))
         "read_messages" -> readMessages(a.optString("name"))
+        "character" -> { prefs.marvin = a.optBoolean("on"); outcome(if (prefs.marvin) "Marvin mode on." else "Back to the plain voice."); true }
         "reply" -> replyTo(a.optString("name"), a.optString("text"))
         "alarm" -> alarm(a.optString("time"), a.optString("label"))
         "whatsapp" -> whatsapp(a.optString("name"), a.optString("text"))
@@ -547,7 +548,7 @@ class DriveService : Service() {
         val (person, number) = contactNumber(name, "mobile") ?: return false
         if (!canOpenApps()) { outcome("WhatsApp: couldn't open from the background. Tell him to allow it in Murmur's settings."); Chime.problem(); return false }
         return try {
-            val audio = Api.call(prefs.key, "/speak", JSONObject().put("text", text).put("voice", prefs.voice)).optString("audio")
+            val audio = Api.call(prefs.key, "/speak", JSONObject().put("text", text).put("voice", "gloomy")).optString("audio")
             if (!audio.startsWith("data:")) throw Exception("no voice came back")
             val (file, mime) = VoiceNote.make(this, audio)
             VoiceNote.share(this, file, mime, waNumber(number))
@@ -755,6 +756,7 @@ class DriveService : Service() {
         val history = prefs.history
         val started = prefs.sessionStarted
         prefs.history = JSONArray(); prefs.recent = JSONArray()
+        prefs.marvin = false   // a new conversation starts plain
         if (history.length() == 0) return
         val body = JSONObject().put("mode", "drive").put("history", history).put("startedAt", started)
         try { Api.call(prefs.key, "/finish", body, 90000) }
