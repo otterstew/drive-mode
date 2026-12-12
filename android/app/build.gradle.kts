@@ -10,8 +10,8 @@ android {
         applicationId = "com.thewishingstream.drive"
         minSdk = 29
         targetSdk = 35
-        versionCode = 36
-        versionName = "1.32"
+        versionCode = 37
+        versionName = "1.33"
         // Phones only: Vosk ships its engine for emulators and old chips too,
         // which would double the app's size.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -41,4 +41,6 @@ dependencies {
     // its small English model in assets/model-en-us. JNA is what it calls into.
     implementation("com.alphacephei:vosk-android:0.3.47@aar")
     implementation("net.java.dev.jna:jna:5.13.0@aar")
+    // Streamed listening (1.33): a websocket to Deepgram Flux.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

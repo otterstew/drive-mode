@@ -111,7 +111,9 @@ class SettingsActivity : Activity() {
         choice(listOf("name" to "Listen for its name", "keep" to "Keep listening (it guesses)", "tap" to "Wait for a tap"), prefs.afterAnswer) { prefs.afterAnswer = it }
         label("Listen for its name for")
         choice(listOf("5" to "5 minutes", "30" to "30 minutes", "0" to "Until I stop it"), prefs.listenMins.toString()) { prefs.listenMins = it.toLong() }
-        label("Pause before it answers")
+        label("How it hears you")
+        choice(listOf("stream" to "Live (knows when you've finished)", "pause" to "Old way (waits for a pause)"), prefs.hearing) { prefs.hearing = it }
+        label("Pause before it answers (old way only)")
         choice(listOf("1000" to "Short", "1200" to "Normal", "3000" to "Long"), prefs.pauseMs.toString()) { prefs.pauseMs = it.toLong() }
 
         heading("Voice", 22)
