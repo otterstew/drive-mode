@@ -414,6 +414,7 @@ class DriveService : Service() {
         if (!tapped && followUp) body.put("followUp", true)
         if (dictating) body.put("dictating", true)
         if (pendingPrefix.isNotBlank()) body.put("prefix", pendingPrefix)
+        val keptPrefix = pendingPrefix
         pendingPrefix = ""
         body.put("canContinue", true)
         // His recent messages (1.29): the server reads them to him itself when
@@ -447,15 +448,17 @@ class DriveService : Service() {
         if (cut) hush = false
         val heard = r.optString("heard")
         android.util.Log.d("DriveMode", "heard \"$heard\" quiet=${r.optBoolean("quiet")} ignored=${r.optBoolean("ignored")} say \"${r.optString("say")}\" actions=${r.optJSONArray("actions")}")
-        if (heard.isBlank()) return
+        // Nothing made out (a cough, the wind): keep what he'd said so far
+        // (1.32; 12 Dec a blank bit lost 31 words of a dictated message).
+        if (heard.isBlank()) { pendingPrefix = keptPrefix; if (dictating) replyEndAt = System.currentTimeMillis(); return }
         if (r.optBoolean("incomplete")) {
             // He paused mid-sentence: keep listening for the rest, no name needed.
             pendingPrefix = heard; replyEndAt = System.currentTimeMillis()
             if (!dictating) Api.log(prefs.key, JSONObject().put("event", "incomplete").put("heard", heard))
             return
         }
+        if (r.optBoolean("ignored")) { pendingPrefix = keptPrefix; Api.log(prefs.key, JSONObject().put("event", "ignored").put("heard", heard)); return }
         dictating = false
-        if (r.optBoolean("ignored")) { Api.log(prefs.key, JSONObject().put("event", "ignored").put("heard", heard)); return }
 
         addressedAt = System.currentTimeMillis()
         val say = r.optString("say")
