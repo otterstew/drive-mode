@@ -111,6 +111,8 @@ class DriveService : Service() {
     private var effectsLogged = false
     private var lateDip: AudioFocusRequest? = null
     @Volatile private var lastNamed = false   // the phone's wake word heard the name in the last listen
+    // 1.33: the last listen came back as words from the live stream, not a WAV.
+    private var streamedText = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -306,6 +308,12 @@ class DriveService : Service() {
         peak = 0.0
         var floor = 0.0; var spoke = false; var lastLoud = 0L; var firstLoud = 0L; var tappedMidway = false; var restart = false
         val pause = prefs.pauseMs
+        // Streamed listening (1.33): opened once he starts talking; if it
+        // can't open, this listen falls back to the old pause-and-send way.
+        streamedText = false
+        val useStream = prefs.hearing == "stream" && prefs.key.isNotBlank()
+        if (useStream) Thread { Stream.prefetch(prefs.key) }.start()
+        var stream: Stream? = null; var streamTried = false; var forcedAt = 0L
         try {
             var frames = 0L
             while (running) {
@@ -354,6 +362,44 @@ class DriveService : Service() {
                     if (heardName && !spoke) { spoke = true; lastLoud = now; firstLoud = now; kept.addAll(lead); lead.clear() }
                 }
                 if (spoke) kept.add(buf) else { lead.addLast(buf); while (lead.size > 16) lead.removeFirst() }
+                // Hands-free, only stream once it's plainly for Murmur (a tap,
+                // its name heard on the phone, a follow-up, dictation, or the rest
+                // of a paused sentence), so music and podcasts aren't streamed
+                // for hours. Everything since he started is sent when it opens.
+                val forMurmur = !handsFree || tappedMidway || heardName || followUp || dictating || pendingPrefix.isNotBlank() || prefs.afterAnswer != "name"
+                if (spoke && useStream && forMurmur) {
+                    val st = stream
+                    if (st != null) st.send(buf)
+                    else if (!streamTried) {
+                        streamTried = true
+                        stream = Stream.open(prefs.key, wakeName)?.also { o -> kept.forEach { o.send(it) } }
+                        if (stream == null) Api.log(prefs.key, JSONObject().put("event", "stream-error").put("error", "no token"))
+                    }
+                }
+                // What the stream has made of it so far. EndOfTurn is Flux
+                // deciding he has finished; while it keeps sending updates he's
+                // still talking, so the old pause timer mustn't cut in.
+                stream?.let { st ->
+                    while (true) {
+                        val e = st.events.poll() ?: break
+                        when (e.optString("type")) {
+                            "TurnInfo" -> {
+                                val ev = e.optString("event"); val words = e.optString("transcript").trim()
+                                if (ev == "Update" || ev == "StartOfTurn" || ev == "TurnResumed") { if (words.isNotEmpty()) lastLoud = now }
+                                if (ev == "EndOfTurn") {
+                                    if (words.isEmpty()) return null
+                                    streamedText = true
+                                    android.util.Log.d("DriveMode", "stream end of turn (${e.optString("trigger")}): \"$words\"")
+                                    return words to tappedMidway
+                                }
+                            }
+                            "Error" -> {
+                                Api.log(prefs.key, JSONObject().put("event", "stream-error").put("error", e.optString("description")))
+                                runCatching { st.close() }; stream = null   // carry on the old way
+                            }
+                        }
+                    }
+                }
 
                 if (switchToTapped) {
                     // Tapped while it was waiting for its name: listen to him properly now.
@@ -362,16 +408,26 @@ class DriveService : Service() {
                     Live.set(State.LISTENING)
                 }
                 // A tap sends what it has; with nothing heard yet it keeps listening.
-                if (sendNow) { sendNow = false; if (spoke) return wav(kept) to true }
+                if (sendNow) { sendNow = false; if (spoke) { val st = stream; if (st != null) { if (forcedAt == 0L) { st.forceEnd(); forcedAt = now }; tappedMidway = true } else return wav(kept) to true } }
                 val limit = if (handsFree && !tappedMidway) HANDS_FREE_MAX_MS else MAX_MS
                 // "Marvin …" then a pause: wait longer for the rest instead of
                 // answering the bare name (1.28, Stewart 11 Dec 2026).
                 val nameOnly = heardName && !tappedMidway && lastLoud - firstLoud < 1100
+                val st = stream
+                if (st != null) {
+                    // The stream decides the end. Safety nets: no words for 8 s,
+                    // or the time limit, ends the turn on what it has; if the
+                    // stream still says nothing 2.5 s later, the clip goes the old way.
+                    if (forcedAt == 0L && (now - lastLoud > 8000 || now - began > limit)) { st.forceEnd(); forcedAt = now }
+                    if (forcedAt != 0L && now - forcedAt > 2500) return wav(kept) to tappedMidway
+                    continue
+                }
                 if (spoke && now - lastLoud > (if (nameOnly) NAME_PAUSE_MS else pause)) return wav(kept) to tappedMidway
                 if (!spoke && now - began > WAIT_MS) return null
                 if (now - began > limit) return if (spoke) wav(kept) to tappedMidway else null
             }
         } finally {
+            stream?.let { runCatching { it.close() } }
             lastListenEnd = System.currentTimeMillis()
             android.util.Log.d("DriveMode", "listened ${System.currentTimeMillis() - began} ms: noise %.4f peak %.4f spoke $spoke".format(floor, peak))
             // He tapped but nothing counted as speech: report the levels, for tuning.
@@ -407,7 +463,7 @@ class DriveService : Service() {
         Live.set(State.THINKING)
         val nameRule = prefs.afterAnswer == "name"
         val body = JSONObject()
-            .put("mode", "drive").put("history", prefs.history).put("audio", wav)
+            .put("mode", "drive").put("history", prefs.history).apply { if (streamedText) put("text", wav) else put("audio", wav) }
             .put("voice", prefs.voiceNow).put("recent", prefs.recent).put("handsFree", !tapped)
         if (nameRule) body.put("wakeName", prefs.wakeName)
         if (!tapped && lastNamed) body.put("named", true)
@@ -469,7 +525,7 @@ class DriveService : Service() {
         prefs.lastAt = System.currentTimeMillis()
         val actions = r.optJSONArray("actions") ?: JSONArray()
         Api.log(prefs.key, JSONObject().put("event", "turn").put("heard", heard).put("said", say).put("actions", actions)
-            .put("server", r.opt("timing")).put("roundTripMs", System.currentTimeMillis() - sent).put("kb", wav.length / 1024).put("noise", noise).put("peak", peak).put("named", lastNamed).put("followUp", followUp).put("fillerMs", if (holding != null) fillerAt else -1)
+            .put("server", r.opt("timing")).put("roundTripMs", System.currentTimeMillis() - sent).put("kb", wav.length / 1024).put("noise", noise).put("peak", peak).put("named", lastNamed).put("followUp", followUp).put("fillerMs", if (holding != null) fillerAt else -1).put("streamed", streamedText)
             .put("v", runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("?")))
 
         // A plain command: no words, just a chime, and do it (Stewart: "it

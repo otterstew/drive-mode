@@ -34,6 +34,9 @@ class Prefs(ctx: Context) {
     var pauseMs: Long get() = p.getLong("pauseMs", 1200).let { if (it == 1500L) 1200L else it }; set(v) = p.edit().putLong("pauseMs", v).apply()
     // How long it keeps listening for its name after the last thing said to it. 0: until stopped.
     var listenMins: Long get() = p.getLong("listenMins", 30); set(v) = p.edit().putLong("listenMins", v).apply()
+    // How it hears him (1.33): "stream" = live to Deepgram Flux, which decides
+    // when he's finished; "pause" = the old way, a clip after a set pause.
+    var hearing: String get() = str("hearing", "stream"); set(v) = put("hearing", v)
     var volume: Float get() = p.getFloat("volume", 0.6f); set(v) = p.edit().putFloat("volume", v).apply()
 
     // Health (health.thewishingstream.com): its own key, passed from its Settings page; steps go there.
