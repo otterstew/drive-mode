@@ -50,6 +50,7 @@ import kotlin.math.sqrt
 class DriveService : Service() {
     companion object {
         const val FOLLOW_MS = 8000L      // 1.27 conversation mode
+        const val DICTATE_QUIET_MS = 20_000L
         const val FILLER_AFTER_MS = 300L // 1.30: just after the "heard you" chime
         const val TAP = "tap"     // the drive screen was tapped
         const val STOP = "stop"   // stop listening and write up the notes
@@ -93,6 +94,11 @@ class DriveService : Service() {
     private fun closeMic() { mic?.close(); mic = null }
     private var followUp = false
     private var pendingPrefix = ""
+    // Dictation (1.31, Stewart 12 Dec 2026: "listen until I've finished …
+    // without interrupting"): every pause is just a pause; nothing is said
+    // back until he ends with "over" (or "that's it"), or goes quiet for
+    // DICTATE_QUIET_MS, then the whole thing is answered at once.
+    private var dictating = false
     @Volatile private var testWav: Pair<ByteArray, Boolean>? = null
     // The background noise level: the quietest moment of the last two
     // seconds (the gaps between words fall to it), kept from one listen to
@@ -214,7 +220,15 @@ class DriveService : Service() {
             val heardTapped = nextTapped
             val wav = record(heardTapped)
             if (!running) break
-            if (wav == null) { nextTapped = false; continue }
+            if (wav == null) {
+                nextTapped = false
+                // Dictating and he's gone quiet: answer what he said so far.
+                val quiet = System.currentTimeMillis() - replyEndAt
+                if (dictating && pendingPrefix.isNotBlank() && quiet > DICTATE_QUIET_MS) {
+                    try { turn("", false) } catch (e: Api.Locked) { locked(); break } catch (e: Exception) { dictating = false; Chime.problem() }
+                } else if (dictating && pendingPrefix.isBlank() && quiet > 60_000) dictating = false
+                continue
+            }
             val tappedTurn = heardTapped || wav.second
             // The two-note "heard you" chime the moment he stops talking, so he
             // knows it's on it (1.14). Hands-free only when the phone heard the
@@ -311,7 +325,7 @@ class DriveService : Service() {
                 floor = noise
                 val loud = recentLevels.size >= 4 && level > max(noise * 2, 0.006)
                 Live.level = ((level - noise) / 0.04).coerceIn(0.0, 1.0).toFloat()
-                if (loud) { lastLoud = now; if (!spoke) { spoke = true; firstLoud = now; kept.addAll(lead); lead.clear(); if (pendingPrefix.isNotBlank() && now - replyEndAt > 15_000) pendingPrefix = ""; followUp = handsFree && (pendingPrefix.isNotBlank() || now - replyEndAt < FOLLOW_MS) } }
+                if (loud) { lastLoud = now; if (!spoke) { spoke = true; firstLoud = now; kept.addAll(lead); lead.clear(); if (pendingPrefix.isNotBlank() && !dictating && now - replyEndAt > 15_000) pendingPrefix = ""; followUp = handsFree && (dictating || pendingPrefix.isNotBlank() || now - replyEndAt < FOLLOW_MS) } }
                 // 3. Hands-free over music: once he starts saying something
                 //    clearly louder than the music, dip it for the rest of the
                 //    listen. Only a strong jump counts, so the song's own
@@ -398,6 +412,7 @@ class DriveService : Service() {
         if (nameRule) body.put("wakeName", prefs.wakeName)
         if (!tapped && lastNamed) body.put("named", true)
         if (!tapped && followUp) body.put("followUp", true)
+        if (dictating) body.put("dictating", true)
         if (pendingPrefix.isNotBlank()) body.put("prefix", pendingPrefix)
         pendingPrefix = ""
         body.put("canContinue", true)
@@ -414,7 +429,7 @@ class DriveService : Service() {
         // the phone, plays while the answer is worked out. Only when it was
         // clearly spoken to (a tap, or its name), never for overheard talk.
         Filler.prepare(this, prefs.key, prefs.voiceNow)
-        val filler = if (tapped || lastNamed) Filler.pick(this, prefs.voiceNow, prefs.marvin) else null
+        val filler = if ((tapped || lastNamed) && !dictating && wav.isNotEmpty()) Filler.pick(this, prefs.voiceNow, prefs.marvin) else null
         if (filler != null) body.put("filler", filler.first)
         val sent = System.currentTimeMillis()
         val call = java.util.concurrent.CompletableFuture.supplyAsync { Api.call(prefs.key, "/turn", body) }
@@ -436,9 +451,10 @@ class DriveService : Service() {
         if (r.optBoolean("incomplete")) {
             // He paused mid-sentence: keep listening for the rest, no name needed.
             pendingPrefix = heard; replyEndAt = System.currentTimeMillis()
-            Api.log(prefs.key, JSONObject().put("event", "incomplete").put("heard", heard))
+            if (!dictating) Api.log(prefs.key, JSONObject().put("event", "incomplete").put("heard", heard))
             return
         }
+        dictating = false
         if (r.optBoolean("ignored")) { Api.log(prefs.key, JSONObject().put("event", "ignored").put("heard", heard)); return }
 
         addressedAt = System.currentTimeMillis()
@@ -461,7 +477,7 @@ class DriveService : Service() {
         if (r.optBoolean("quiet")) {
             var ok = true
             for (i in 0 until actions.length()) ok = act(actions.getJSONObject(i)) && ok
-            if (ok) Chime.done()
+            if (ok && !dictating) Chime.done()
         } else if (r.optBoolean("speakAfter")) {
             // 1.13 (Stewart, 10 Dec: "the gap is too long"): do it first, then
             // say the line, fetched now so the command never waits on the voice.
@@ -588,6 +604,7 @@ class DriveService : Service() {
         "reply" -> replyTo(a.optString("name"), a.optString("text"))
         "alarm" -> alarm(a.optString("time"), a.optString("label"))
         "dnd" -> doNotDisturb(a.optBoolean("on", true))
+        "listen_until_done", "dictate" -> { dictating = true; pendingPrefix = ""; Chime.listening(); true }
         "whatsapp" -> whatsapp(a.optString("name"), a.optString("text"))
         "whatsapp_voice" -> whatsappVoice(a.optString("name"), a.optString("text"))
         else -> true
