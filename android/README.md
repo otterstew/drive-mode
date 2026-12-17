@@ -47,5 +47,9 @@ minutes asleep, bedtime and waking time to `/health/sleep`, with the steps and f
 ## More from Garmin for Health (1.36)
 
 With each Garmin send, also fetches the last 3 days' heart rate (`dailyHeartRate`), sleep with its stages
-(`dailySleep`) and stress and Body Battery through the day (`dailyStress`), and forwards them untouched to
-`/health/garmin` as `detail`. Health reads them, so a shape change is a server fix. Nine more calls a send.
+(`dailySleep`) and Body Battery through the day, and forwards them untouched to `/health/garmin` as `detail`.
+Health reads them, so a shape change is a server fix. Nine more calls a send.
+
+1.37: `dailyStress` isn't part of Garmin's personal API (refused on the first 1.36 send, 17 Dec 2026), so stress
+through the day isn't available. Body Battery comes instead from `bodyBattery/reports/daily` for that one day with
+`chunks=96` (15-minute readings), forwarded as `battery`.

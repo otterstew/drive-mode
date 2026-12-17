@@ -94,7 +94,8 @@ object Garmin {
             for ((kind, path) in mapOf(
                 "heart_rate" to "/wellness-service/wellness/dailyHeartRate?date=$d",
                 "sleep" to "/sleep-service/sleep/dailySleep?date=$d",
-                "stress" to "/wellness-service/wellness/dailyStress/$d",
+                // 1.37: dailyStress isn't in the personal API (Garmin refused it), so Body Battery in 15-minute chunks instead.
+                "battery" to "/wellness-service/wellness/bodyBattery/reports/daily?startDate=$d&endDate=$d&chunks=96",
             )) {
                 var (code, json) = get(t, path)
                 if (code == 401) { t = token(prefs, fresh = true); val again = get(t, path); code = again.first; json = again.second }
