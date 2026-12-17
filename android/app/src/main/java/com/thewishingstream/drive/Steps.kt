@@ -7,6 +7,7 @@ import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -29,20 +30,24 @@ import java.util.concurrent.TimeUnit
 // phone's step count in Health Connect, which only an installed app can read:
 // there is no web API for it. So this app, already on the phone, reads the
 // last week's daily totals and sends them to the health function, which keeps
-// one row a day. Nothing else is read: steps only, and only the totals.
+// one row a day.
 //
 // Since 1.11 it also sends workouts (Health Connect exercise sessions: when,
 // how long, what kind, the app that wrote it and its title), so iFit classes
 // reach Health without typing. Health decides which apps' workouts count.
+//
+// Since 1.34 it sends sleep too (Garmin's nights: minutes asleep, to bed, up).
 //
 // It sends when the app is opened, from Settings ("Send steps now"), and every
 // few hours in the background where Android allows background reads.
 object Steps {
     private const val HEALTH = "https://uftlxeahciewiitclkbu.functions.supabase.co/health/steps"
     private const val HEALTH_EXERCISE = "https://uftlxeahciewiitclkbu.functions.supabase.co/health/exercise"
+    private const val HEALTH_SLEEP = "https://uftlxeahciewiitclkbu.functions.supabase.co/health/sleep"
     private const val DAYS = 7L
     val READ = HealthPermission.getReadPermission(StepsRecord::class)
     val EXERCISE = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+    val SLEEP = HealthPermission.getReadPermission(SleepSessionRecord::class)
     const val BACKGROUND = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
 
     fun available(ctx: Context) = HealthConnectClient.getSdkStatus(ctx) == HealthConnectClient.SDK_AVAILABLE
@@ -51,8 +56,8 @@ object Steps {
     fun canReadInBackground(ctx: Context) = available(ctx) &&
         client(ctx).features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
 
-    /** The permissions to ask for: steps, workouts, and background reading where the phone has it. */
-    fun wanted(ctx: Context) = if (canReadInBackground(ctx)) setOf(READ, EXERCISE, BACKGROUND) else setOf(READ, EXERCISE)
+    /** The permissions to ask for: steps, workouts, sleep, and background reading where the phone has it. */
+    fun wanted(ctx: Context) = if (canReadInBackground(ctx)) setOf(READ, EXERCISE, SLEEP, BACKGROUND) else setOf(READ, EXERCISE, SLEEP)
 
     /** Blocking: call off the main thread. */
     fun granted(ctx: Context): Set<String> = if (!available(ctx)) emptySet() else
@@ -152,6 +157,45 @@ object Steps {
         return runCatching { JSONObject(answer).optJSONArray("added")?.length() ?: 0 }.getOrDefault(0)
     }
 
+    /** The last week's nights. Time awake is left out; a night belongs to the morning he woke. */
+    suspend fun nights(ctx: Context): JSONArray {
+        val zone = java.time.ZoneId.systemDefault()
+        val clock = java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.ROOT)
+        val awake = setOf(SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED, SleepSessionRecord.STAGE_TYPE_OUT_OF_BED)
+        val start = LocalDate.now().minusDays(DAYS).atStartOfDay()
+        val end = LocalDate.now().plusDays(1).atStartOfDay()
+        val out = JSONArray()
+        var token: String? = null
+        var pages = 0
+        do {
+            val res = client(ctx).readRecords(ReadRecordsRequest(SleepSessionRecord::class, TimeRangeFilter.between(start, end), pageSize = 200, pageToken = token))
+            for (r in res.records) {
+                val bed = r.startTime.atZone(r.startZoneOffset ?: zone)
+                val woke = r.endTime.atZone(r.endZoneOffset ?: zone)
+                val up = r.stages.filter { it.stage in awake }.sumOf { java.time.Duration.between(it.startTime, it.endTime).toMinutes() }
+                val minutes = (java.time.Duration.between(r.startTime, r.endTime).toMinutes() - up).coerceIn(0L, 1440L)
+                out.put(JSONObject()
+                    .put("date", woke.toLocalDate().toString())
+                    .put("minutes", minutes)
+                    .put("bed", bed.format(clock))
+                    .put("woke", woke.format(clock))
+                    .put("app", r.metadata.dataOrigin.packageName))
+            }
+            token = res.pageToken
+        } while (token != null && ++pages < 10)
+        return out
+    }
+
+    /** Sleep, if allowed. Returns how many nights Health kept. */
+    suspend fun syncSleep(ctx: Context): Int {
+        val prefs = Prefs(ctx)
+        if (prefs.healthKey.isBlank() || !available(ctx)) return 0
+        if (SLEEP !in client(ctx).permissionController.getGrantedPermissions()) return 0
+        val sessions = nights(ctx)
+        if (sessions.length() == 0) return 0
+        return JSONObject(post(prefs.healthKey, JSONObject().put("sessions", sessions), HEALTH_SLEEP)).optInt("nights")
+    }
+
     /** Read and send. Returns how many days went, or throws with a message worth showing. */
     suspend fun sync(ctx: Context): Int {
         val prefs = Prefs(ctx)
@@ -165,6 +209,7 @@ object Steps {
         post(prefs.healthKey, JSONObject().put("days", days).put("source", "health-connect"))
         prefs.stepsSentAt = System.currentTimeMillis()
         runCatching { syncWorkouts(ctx) } // steps went; a workout problem shows on "Send workouts now"
+        runCatching { syncSleep(ctx) }    // and a sleep problem on "Send sleep now"
         return days.length()
     }
 
