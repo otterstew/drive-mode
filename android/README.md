@@ -35,5 +35,17 @@ run time); Gradle installs the SDK 36 platform itself the first time.
 Also reads Health Connect exercise sessions from the last 7 days (id, local date,
 start, end, type, title, the app that wrote it) and sends them to `/health/exercise`
 whenever it sends steps, and from Settings → "Send workouts now". Health decides
-which apps count (iFit only, for now) and writes each new one into the Journal once.
+which apps count (iFit and Garmin) and writes each new one into the Journal once.
 Needs the Exercise permission (`READ_EXERCISE`), asked for with Steps.
+
+## Sleep for Health (1.34)
+
+Reads the last week's sleep sessions (the Garmin watch writes them through Garmin Connect) and sends
+minutes asleep, bedtime and waking time to `/health/sleep`, with the steps and from Settings →
+"Send sleep now". Needs the Sleep permission (`READ_SLEEP`). Time awake in the night is left out.
+
+## More from Garmin for Health (1.36)
+
+With each Garmin send, also fetches the last 3 days' heart rate (`dailyHeartRate`), sleep with its stages
+(`dailySleep`) and stress and Body Battery through the day (`dailyStress`), and forwards them untouched to
+`/health/garmin` as `detail`. Health reads them, so a shape change is a server fix. Nine more calls a send.

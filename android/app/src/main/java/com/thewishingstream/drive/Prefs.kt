@@ -42,6 +42,11 @@ class Prefs(ctx: Context) {
     // Health (health.thewishingstream.com): its own key, passed from its Settings page; steps go there.
     var healthKey: String get() = str("healthKey", ""); set(v) = put("healthKey", v.trim())
     var stepsSentAt: Long get() = p.getLong("stepsSentAt", 0); set(v) = p.edit().putLong("stepsSentAt", v).apply()
+    // Garmin Connect's personal API (1.35): Stewart's key, pasted once; the bearer token it buys.
+    var garminKey: String get() = str("garminKey", ""); set(v) { put("garminKey", v.trim()); put("garminToken", "") }
+    var garminToken: String get() = str("garminToken", ""); set(v) = put("garminToken", v)
+    var garminTokenUntil: Long get() = p.getLong("garminTokenUntil", 0); set(v) = p.edit().putLong("garminTokenUntil", v).apply()
+    var garminSentAt: Long get() = p.getLong("garminSentAt", 0); set(v) = p.edit().putLong("garminSentAt", v).apply()
 
     var spotifyClientId: String get() = str("spClient", ""); set(v) = put("spClient", v.trim())
     // At home, music plays on the Sonos (Stewart, 10 Dec 2026: "automatically at home").
