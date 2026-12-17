@@ -43,3 +43,9 @@ Needs the Exercise permission (`READ_EXERCISE`), asked for with Steps.
 Reads the last week's sleep sessions (the Garmin watch writes them through Garmin Connect) and sends
 minutes asleep, bedtime and waking time to `/health/sleep`, with the steps and from Settings →
 "Send sleep now". Needs the Sleep permission (`READ_SLEEP`). Time awake in the night is left out.
+
+## More from Garmin for Health (1.36)
+
+With each Garmin send, also fetches the last 3 days' heart rate (`dailyHeartRate`), sleep with its stages
+(`dailySleep`) and stress and Body Battery through the day (`dailyStress`), and forwards them untouched to
+`/health/garmin` as `detail`. Health reads them, so a shape change is a server fix. Nine more calls a send.

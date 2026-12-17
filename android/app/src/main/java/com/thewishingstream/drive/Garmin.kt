@@ -8,7 +8,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
 
-// Stress, Body Battery, resting heart rate and HRV for Health (1.35). Garmin doesn't put
+// Stress, Body Battery, resting heart rate and HRV for Health (1.35); from 1.36 also heart rate,
+// sleep stages and stress through the day for the last 3 days. Garmin doesn't put
 // these in Health Connect, so they come from Garmin Connect's personal API with Stewart's
 // own key. Garmin refuses that API from cloud servers (since about 3 Dec 2026), so this
 // phone fetches and forwards Garmin's answers untouched to Health's POST /garmin, which
@@ -21,6 +22,9 @@ object Garmin {
     private const val TOKEN = "$BASE/personalapitoken-service/personal-api/personal-api-key/token"
     private const val HEALTH_GARMIN = "https://uftlxeahciewiitclkbu.functions.supabase.co/health/garmin"
     private const val DAYS = 7L
+    // 1.36: heart rate, sleep and stress through the day, for the last few days only (older days
+    // are already with Health). One call per kind per day, so 9 calls a send.
+    private const val DETAIL_DAYS = 3L
 
     fun ready(ctx: Context) = Prefs(ctx).garminKey.isNotBlank() && Prefs(ctx).healthKey.isNotBlank()
 
@@ -82,6 +86,24 @@ object Garmin {
             codes += code
             if (json != null) body.put(kind, json)
         }
+        // 1.36: the day's readings, per date, also forwarded untouched. A kind Garmin refuses is left out.
+        val detail = JSONObject()
+        for (i in 0 until DETAIL_DAYS) {
+            val d = to.minusDays(i)
+            val day = JSONObject()
+            for ((kind, path) in mapOf(
+                "heart_rate" to "/wellness-service/wellness/dailyHeartRate?date=$d",
+                "sleep" to "/sleep-service/sleep/dailySleep?date=$d",
+                "stress" to "/wellness-service/wellness/dailyStress/$d",
+            )) {
+                var (code, json) = get(t, path)
+                if (code == 401) { t = token(prefs, fresh = true); val again = get(t, path); code = again.first; json = again.second }
+                codes += code
+                if (json != null) day.put(kind, json)
+            }
+            if (day.length() > 0) detail.put(d.toString(), day)
+        }
+        if (detail.length() > 0) body.put("detail", detail)
         if (body.length() <= 2) throw Exception("Garmin sent nothing back (" + codes.joinToString() + ").")
         val answer = JSONObject(post(prefs.healthKey, body))
         prefs.garminSentAt = System.currentTimeMillis()
