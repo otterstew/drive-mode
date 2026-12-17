@@ -153,9 +153,12 @@ class SettingsActivity : Activity() {
                 step("Allow steps", allowed, "Reads your daily step totals. Tap, then allow Steps for Murmur.") { askSteps() }
                 if (allowed && bg) step("Every few hours", Steps.BACKGROUND in granted,
                     "Optional. Sends steps without opening Murmur. Tap, then turn on “Access data in the background”.") { openHealthConnect() }
-                // Workouts (1.11): iFit and other apps' exercise sessions, for Health's Move ring.
+                // Workouts (1.11): iFit's and the Garmin watch's exercise sessions, for Health's Move ring.
                 if (allowed) step("Allow workouts", Steps.EXERCISE in granted,
-                    "Sends your workouts (iFit classes) to Health. Tap, then allow Exercise for Murmur.") { askSteps() }
+                    "Sends your workouts (Garmin and iFit) to Health. Tap, then allow Exercise for Murmur.") { askSteps() }
+                // Sleep (1.12): the watch's nights.
+                if (allowed) step("Allow sleep", Steps.SLEEP in granted,
+                    "Sends your nights from the Garmin watch to Health. Tap, then allow Sleep for Murmur.") { askSteps() }
                 val sent = prefs.stepsSentAt
                 label(if (sent == 0L) "Not sent yet" else "Last sent " + android.text.format.DateUtils.getRelativeTimeSpanString(sent))
                 button("Send steps now") {
@@ -168,6 +171,13 @@ class SettingsActivity : Activity() {
                     Thread {
                         val msg = runCatching { kotlinx.coroutines.runBlocking { Steps.syncWorkouts(this@SettingsActivity) } }
                             .fold({ if (it == 0) "No new workouts for Health" else "$it new workout" + (if (it == 1) "" else "s") + " added to Health" }, { it.message ?: "Workouts didn't send" })
+                        runOnUiThread { say(msg); build() }
+                    }.start()
+                }
+                if (Steps.SLEEP in granted) button("Send sleep now") {
+                    Thread {
+                        val msg = runCatching { kotlinx.coroutines.runBlocking { Steps.syncSleep(this@SettingsActivity) } }
+                            .fold({ if (it == 0) "No nights in Health Connect yet" else "Sent $it night" + (if (it == 1) "" else "s") + " to Health" }, { it.message ?: "Sleep didn't send" })
                         runOnUiThread { say(msg); build() }
                     }.start()
                 }
@@ -192,11 +202,13 @@ class SettingsActivity : Activity() {
         if (code != 7) return
         val quick = System.currentTimeMillis() - askedAt < 1500
         Thread {
-            val ok = Steps.granted(this).let { Steps.READ in it || Steps.EXERCISE in it }
+            // All three, not any: with steps already allowed, a box Android never showed for
+            // workouts or sleep used to say "Allowed" and leave them off.
+            val ok = Steps.granted(this).containsAll(setOf(Steps.READ, Steps.EXERCISE, Steps.SLEEP))
             runOnUiThread {
                 if (ok) { say("Allowed. Tap “Send steps now”."); build() }
-                else if (quick) { say("Android didn't show the box, so here's Health Connect: allow Steps for Murmur."); openHealthConnect() }
-                else say("Steps weren't allowed. Tap Allow steps to try again.")
+                else if (quick) { say("Android didn't show the box, so here's Health Connect: allow Steps, Exercise and Sleep for Murmur."); openHealthConnect() }
+                else say("Something is still off. Tap the row that isn't Done to try again.")
             }
         }.start()
     }
@@ -205,7 +217,7 @@ class SettingsActivity : Activity() {
         for (i in Steps.manageIntents(this)) {
             try { startActivity(i); return } catch (e: Exception) { }
         }
-        say("Open Health Connect, then App permissions → Murmur, and allow Steps and Exercise.")
+        say("Open Health Connect, then App permissions → Murmur, and allow Steps, Exercise and Sleep.")
     }
 
     // ---------- Pieces ----------
