@@ -198,6 +198,21 @@ class SettingsActivity : Activity() {
                         runOnUiThread { say(msg); build() }
                     }.start()
                 }
+                // Garmin (1.35): stress, Body Battery, resting heart and HRV, from Garmin Connect itself.
+                step("Garmin key", prefs.garminKey.isNotBlank(),
+                    "For stress and Body Battery. Paste the personal API key you made in Garmin Connect. It stays on this phone.")
+                field("", if (prefs.garminKey.isBlank()) "Paste the Garmin key" else "Saved. Paste a new one to replace it", password = true) { if (it.isNotBlank()) prefs.garminKey = it }
+                if (prefs.garminKey.isNotBlank()) {
+                    val g = prefs.garminSentAt
+                    label(if (g == 0L) "Garmin not sent yet" else "Garmin last sent " + android.text.format.DateUtils.getRelativeTimeSpanString(g))
+                }
+                button("Send Garmin now") {
+                    saveFields()
+                    Thread {
+                        val msg = runCatching { Garmin.sync(this@SettingsActivity) }.fold({ it }, { it.message ?: "Garmin didn't send" })
+                        runOnUiThread { say(msg); build() }
+                    }.start()
+                }
                 col = keep
             }
         }.start()

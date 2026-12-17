@@ -37,6 +37,7 @@ import java.util.concurrent.TimeUnit
 // reach Health without typing. Health decides which apps' workouts count.
 //
 // Since 1.34 it sends sleep too (Garmin's nights: minutes asleep, to bed, up).
+// Since 1.35, with each send, Garmin's stress, Body Battery, resting heart and HRV (Garmin.kt).
 //
 // It sends when the app is opened, from Settings ("Send steps now"), and every
 // few hours in the background where Android allows background reads.
@@ -210,6 +211,7 @@ object Steps {
         prefs.stepsSentAt = System.currentTimeMillis()
         runCatching { syncWorkouts(ctx) } // steps went; a workout problem shows on "Send workouts now"
         runCatching { syncSleep(ctx) }    // and a sleep problem on "Send sleep now"
+        if (Garmin.ready(ctx)) runCatching { Garmin.sync(ctx) } // and Garmin's on "Send Garmin now"
         return days.length()
     }
 
