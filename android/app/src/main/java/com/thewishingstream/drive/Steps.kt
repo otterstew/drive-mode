@@ -198,7 +198,7 @@ object Steps {
     }
 
     /** Read and send. Returns how many days went, or throws with a message worth showing. */
-    suspend fun sync(ctx: Context): Int {
+    suspend fun sync(ctx: Context, garmin: Boolean = true): Int {
         val prefs = Prefs(ctx)
         if (prefs.healthKey.isBlank()) throw Exception("Open Health's Settings on this phone and tap the button that sends the key to this app (Murmur).")
         if (!available(ctx)) throw Exception("Health Connect isn't on this phone.")
@@ -211,7 +211,7 @@ object Steps {
         prefs.stepsSentAt = System.currentTimeMillis()
         runCatching { syncWorkouts(ctx) } // steps went; a workout problem shows on "Send workouts now"
         runCatching { syncSleep(ctx) }    // and a sleep problem on "Send sleep now"
-        if (Garmin.ready(ctx)) runCatching { Garmin.sync(ctx) } // and Garmin's on "Send Garmin now"
+        if (garmin && Garmin.ready(ctx)) runCatching { Garmin.sync(ctx) } // and Garmin's on "Send Garmin now"
         return days.length()
     }
 
@@ -232,21 +232,27 @@ object Steps {
         return c.inputStream.bufferedReader().use { it.readText() }
     }
 
-    /** Every 3 hours while the phone has a connection. Only does anything once steps are allowed. */
+    /** Every hour while the phone has a connection (1.38; was 3 hours). UPDATE so phones on the old
+     *  3-hour schedule move to hourly without reinstalling. */
     fun schedule(ctx: Context) {
-        val work = PeriodicWorkRequestBuilder<Worker>(3, TimeUnit.HOURS)
+        val work = PeriodicWorkRequestBuilder<Worker>(1, TimeUnit.HOURS)
             .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
             .build()
-        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("health-steps", ExistingPeriodicWorkPolicy.KEEP, work)
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("health-steps", ExistingPeriodicWorkPolicy.UPDATE, work)
     }
 
     class Worker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
         override suspend fun doWork(): Result {
             val ctx = applicationContext
-            if (Prefs(ctx).healthKey.isBlank() || !available(ctx)) return Result.success()
+            if (Prefs(ctx).healthKey.isBlank()) return Result.success()
+            // Garmin Connect's figures don't come through Health Connect, so they go every hour
+            // whatever Health Connect allows in the background (1.38).
+            val garmin = if (Garmin.ready(ctx)) runCatching { Garmin.sync(ctx) }.isSuccess else true
+            if (!available(ctx)) return Result.success()
             val granted = client(ctx).permissionController.getGrantedPermissions()
-            if (READ !in granted || BACKGROUND !in granted) return Result.success() // sent when the app is opened instead
-            return runCatching { sync(ctx) }.fold({ Result.success() }, { Result.retry() })
+            if (READ !in granted || BACKGROUND !in granted) return Result.success() // steps go when the app is opened instead
+            // sync() sends Garmin's too; it has just gone, so send only Health Connect's here.
+            return runCatching { sync(ctx, garmin = false) }.fold({ Result.success() }, { Result.retry() })
         }
     }
 
