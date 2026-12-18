@@ -67,6 +67,17 @@ object Garmin {
         return code to runCatching { JSONTokener(text).nextValue() }.getOrNull()
     }
 
+    /** The original activity file (a zip with the FIT file), as base64, or null. Capped at 2 MB. */
+    private fun file(token: String, path: String): String? = runCatching {
+        val c = URL(BASE + path).openConnection() as HttpURLConnection
+        c.connectTimeout = 10000; c.readTimeout = 60000
+        c.setRequestProperty("Accept", "application/zip, application/x-zip-compressed, application/octet-stream")
+        c.setRequestProperty("Authorization", "Bearer $token")
+        if (c.responseCode >= 400) return null
+        val bytes = c.inputStream.use { it.readBytes() }
+        if (bytes.isEmpty() || bytes.size > 2_000_000) null else Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }.getOrNull()
+
     /** Fetch the last week from Garmin and send it to Health. Returns what Health found. */
     fun sync(ctx: Context): String {
         val prefs = Prefs(ctx)
@@ -115,6 +126,7 @@ object Garmin {
         if (list is org.json.JSONArray) {
             body.put("activities", list)
             val full = JSONObject()
+            val files = JSONObject()
             val recent = to.minusDays(ACTIVITY_DAYS - 1).toString()
             for (i in 0 until list.length()) {
                 val a = list.optJSONObject(i) ?: continue
@@ -123,8 +135,15 @@ object Garmin {
                 val (code, json) = get(t, "/activity-service/activity/$id")
                 codes += code
                 if (json != null) full.put(id.toString(), json)
+                // The route: only the original file has the GPS track. Swims, walks and runs only
+                // (outdoors, where there is one), base64 of Garmin's zip as it came.
+                val type = a.optJSONObject("activityType")?.optString("typeKey").orEmpty()
+                if (Regex("swim|walk|run|hik").containsMatchIn(type) && !type.contains("lap_swim") && !type.contains("indoor") && !type.contains("treadmill")) {
+                    file(t, "/download-service/files/activity/$id")?.let { files.put(id.toString(), it) }
+                }
             }
             if (full.length() > 0) body.put("activity_detail", full)
+            if (files.length() > 0) body.put("activity_files", files)
         }
         if (body.length() <= 2) throw Exception("Garmin sent nothing back (" + codes.joinToString() + ").")
         val answer = JSONObject(post(prefs.healthKey, body))
