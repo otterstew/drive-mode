@@ -4,6 +4,10 @@ import android.content.Context
 import org.json.JSONArray
 
 // Everything the app remembers, in one place.
+// The one voice (1.39): the server's "Marvin, quick" stock voice, the
+// fastest to start (about 0.4 s).
+const val ONE_VOICE = "marvin_fast"
+
 class Prefs(ctx: Context) {
     private val p = ctx.applicationContext.getSharedPreferences("drive", Context.MODE_PRIVATE)
     private fun str(k: String, d: String) = p.getString(k, d) ?: d
@@ -17,26 +21,27 @@ class Prefs(ctx: Context) {
             return str("wakeName", "Marvin")
         }
         set(v) = put("wakeName", v.ifBlank { "Marvin" })
-    // name: hands-free only when he says the name; keep: the AI guesses; tap: only after a tap
-    var afterAnswer: String get() = str("afterAnswer", "name"); set(v) = put("afterAnswer", v)
-    var voice: String get() = str("voice", "eleven"); set(v) = put("voice", v)
+    // 1.39 (Settings cleanup, 18 Dec 2026): always listen for its name after an answer.
+    val afterAnswer: String get() = "name"
     // Marvin, the gloomy robot, only when he asks (1.25, Stewart 11 Dec 2026):
     // "Marvin, be Marvin" turns it on; "normal mode" or the end of the
-    // conversation turns it off. The plain voice is the one chosen in Settings.
+    // conversation turns it off.
     // Marvin by default again (1.29, Stewart 11 Dec: "I prefer Marvin as the
     // default, it's just more fun"); "cheer up" / "normal mode" gives plain
-    // answers until the conversation ends. His voice: quick (ElevenLabs, ~0.6 s)
-    // unless he picks the slower, gloomier Gemini one.
+    // answers until the conversation ends.
+    // Same voice either way since 1.39.
     var marvin: Boolean get() = p.getBoolean("marvinMode2", true); set(v) = p.edit().putBoolean("marvinMode2", v).apply()
-    var marvinVoice: String get() = str("marvinVoice", "marvin_deep"); set(v) = put("marvinVoice", v)
-    val voiceNow: String get() = if (marvin) marvinVoice else voice.takeIf { it != "gloomy" && !it.startsWith("marvin_") } ?: "eleven"
-    // "Normal" was 1.5 s until 1.13; now 1.2 s, so it answers sooner (10 Dec 2026).
-    var pauseMs: Long get() = p.getLong("pauseMs", 1200).let { if (it == 1500L) 1200L else it }; set(v) = p.edit().putLong("pauseMs", v).apply()
+    // 1.39 (Stewart, 18 Dec 2026: one voice is fine, the choices can go):
+    // one voice whether or not Marvin is in character.
+    val voiceNow: String get() = ONE_VOICE
+    // Only the fallback when the live stream can't open (1.39: no longer a setting).
+    val pauseMs: Long get() = 1200L
     // How long it keeps listening for its name after the last thing said to it. 0: until stopped.
     var listenMins: Long get() = p.getLong("listenMins", 30); set(v) = p.edit().putLong("listenMins", v).apply()
     // How it hears him (1.33): "stream" = live to Deepgram Flux, which decides
     // when he's finished; "pause" = the old way, a clip after a set pause.
-    var hearing: String get() = str("hearing", "stream"); set(v) = put("hearing", v)
+    // 1.39: always live; the old way is only the fallback when the stream fails.
+    val hearing: String get() = "stream"
     var volume: Float get() = p.getFloat("volume", 0.6f); set(v) = p.edit().putFloat("volume", v).apply()
 
     // Health (health.thewishingstream.com): its own key, passed from its Settings page; steps go there.

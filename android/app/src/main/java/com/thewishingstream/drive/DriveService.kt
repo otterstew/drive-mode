@@ -464,7 +464,7 @@ class DriveService : Service() {
         val nameRule = prefs.afterAnswer == "name"
         val body = JSONObject()
             .put("mode", "drive").put("history", prefs.history).apply { if (streamedText) put("text", wav) else put("audio", wav) }
-            .put("voice", prefs.voiceNow).put("recent", prefs.recent).put("handsFree", !tapped)
+            .put("voice", prefs.voiceNow).put("marvin", prefs.marvin).put("recent", prefs.recent).put("handsFree", !tapped)   // 1.39: one voice, so Marvin's manner is sent on its own
         if (nameRule) body.put("wakeName", prefs.wakeName)
         if (!tapped && lastNamed) body.put("named", true)
         if (!tapped && followUp) body.put("followUp", true)
