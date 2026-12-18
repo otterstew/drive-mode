@@ -107,21 +107,13 @@ class SettingsActivity : Activity() {
         heading("Listening", 22)
         label("Its name")
         field(prefs.wakeName) { prefs.wakeName = it }
-        label("After an answer")
-        choice(listOf("name" to "Listen for its name", "keep" to "Keep listening (it guesses)", "tap" to "Wait for a tap"), prefs.afterAnswer) { prefs.afterAnswer = it }
         label("Listen for its name for")
         choice(listOf("5" to "5 minutes", "30" to "30 minutes", "0" to "Until I stop it"), prefs.listenMins.toString()) { prefs.listenMins = it.toLong() }
-        label("How it hears you")
-        choice(listOf("stream" to "Live (knows when you've finished)", "pause" to "Old way (waits for a pause)"), prefs.hearing) { prefs.hearing = it }
-        label("Pause before it answers (old way only)")
-        choice(listOf("1000" to "Short", "1200" to "Normal", "3000" to "Long"), prefs.pauseMs.toString()) { prefs.pauseMs = it.toLong() }
+        // 1.39 (Stewart, 18 Dec 2026: "functionality over anything else",
+        // clean up Settings): it always listens live for its name, and has
+        // one voice. The choices that were here are fixed in Prefs.
 
         heading("Voice", 22)
-        val voices = RadioGroup(this); col.addView(voices)
-        listOf("eleven" to "ElevenLabs, male (most lifelike)", "gemini" to "Gemini, male", "gemini_f" to "Gemini, female").forEach { (id, l) -> radio(voices, id, l, prefs.voiceNow) { prefs.voice = id } }
-        loadVoices(voices)
-        label("Marvin's voice")
-        choice(listOf("marvin_deep" to "Deep and slow", "marvin_husky" to "Husky and slow", "marvin_slow" to "Quick, a bit slower", "marvin_fast" to "Quick (1.29)", "gloomy" to "Gloomiest, but 3 seconds slower"), prefs.marvinVoice) { prefs.marvinVoice = it }
         label("Volume")
         col.addView(SeekBar(this).apply {
             max = 100; progress = (prefs.volume * 100).toInt()
@@ -331,22 +323,6 @@ class SettingsActivity : Activity() {
         }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
     }
 
-    // The server's list of voices, in case it has more than the built-in three.
-    private fun loadVoices(group: RadioGroup) {
-        if (prefs.key.isBlank()) return
-        Thread {
-            val list = runCatching { Api.call(prefs.key, "/ping", timeoutMs = 10000).optJSONArray("voices") }.getOrNull() ?: return@Thread
-            runOnUiThread {
-                group.removeAllViews()
-                for (i in 0 until list.length()) {
-                    val v = list.getJSONObject(i); val id = v.getString("id")
-                    if (id == "gloomy" || id.startsWith("marvin_")) continue   // Marvin's voices have their own choice below (1.29)
-                    radio(group, id, v.getString("label"), prefs.voiceNow) { prefs.voice = id }
-                }
-            }
-        }.start()
-    }
-
     // One sample at a time: taps while it is fetching are ignored (it takes a
     // second or two), and a tap while one plays stops it and fetches afresh.
     @Volatile private var fetching = false
@@ -359,7 +335,7 @@ class SettingsActivity : Activity() {
         fetching = true
         say("Getting the sample\u2026")
         Thread {
-            val r = runCatching { Api.call(prefs.key, "/speak", JSONObject().put("text", "Hello Stewart. This is how I'll sound in the car.").put("voice", prefs.voice), 20000) }.getOrNull()
+            val r = runCatching { Api.call(prefs.key, "/speak", JSONObject().put("text", "Hello Stewart. This is how I'll sound in the car.").put("voice", prefs.voiceNow), 20000) }.getOrNull()
             val url = r?.optString("audio").orEmpty()
             if (!url.startsWith("data:")) { fetching = false; runOnUiThread { say(r?.optString("error")?.ifBlank { null } ?: "The sample didn't play.") }; return@Thread }
             val f = File(cacheDir, if (url.startsWith("data:audio/wav")) "sample.wav" else "sample.mp3").apply { writeBytes(Base64.decode(url.substringAfter(","), Base64.DEFAULT)) }

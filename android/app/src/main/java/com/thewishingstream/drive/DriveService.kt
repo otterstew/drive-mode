@@ -334,16 +334,10 @@ class DriveService : Service() {
                 val loud = recentLevels.size >= 4 && level > max(noise * 2, 0.006)
                 Live.level = ((level - noise) / 0.04).coerceIn(0.0, 1.0).toFloat()
                 if (loud) { lastLoud = now; if (!spoke) { spoke = true; firstLoud = now; kept.addAll(lead); lead.clear(); if (pendingPrefix.isNotBlank() && !dictating && now - replyEndAt > 15_000) pendingPrefix = ""; followUp = handsFree && (dictating || pendingPrefix.isNotBlank() || now - replyEndAt < FOLLOW_MS) } }
-                // 3. Hands-free over music: once he starts saying something
-                //    clearly louder than the music, dip it for the rest of the
-                //    listen. Only a strong jump counts, so the song's own
-                //    loud bits don't keep dipping it.
-                if (handsFree && musicOn && !dipped && recentLevels.size >= 8 && level > max(noise * 4, 0.02)) {
-                    dipped = true
-                    lateDip = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build()
-                        .also { audio.requestAudioFocus(it) }
-                }
+                // 3. (Removed in 1.40, Stewart 18 Dec 2026: "the volume fades in
+                //    and out" while it listens.) Hands-free, a jump in loudness
+                //    used to dip the music, and the song's own loud bits kept
+                //    setting it off. Now only its name (or a tap) dips it.
                 if (wake != null && !named) {
                     val fin = wake.acceptWaveForm(buf, n)
                     val has = WakeWord.hasName(if (fin) wake.result else wake.partialResult, wakeName)
@@ -359,6 +353,9 @@ class DriveService : Service() {
                         }
                     }
                     if (fin) { if (has) named = true else heardName = false }   // a final "marvellous" undoes a partial "Marvin"
+                    // ...and gives the music back straight away (1.40), rather than
+                    // leaving it dipped until the listen ends.
+                    if (fin && !has && dip == null) { lateDip?.let { audio.abandonAudioFocusRequest(it) }; lateDip = null; dipped = false }
                     if (heardName && !spoke) { spoke = true; lastLoud = now; firstLoud = now; kept.addAll(lead); lead.clear() }
                 }
                 if (spoke) kept.add(buf) else { lead.addLast(buf); while (lead.size > 16) lead.removeFirst() }
@@ -464,7 +461,7 @@ class DriveService : Service() {
         val nameRule = prefs.afterAnswer == "name"
         val body = JSONObject()
             .put("mode", "drive").put("history", prefs.history).apply { if (streamedText) put("text", wav) else put("audio", wav) }
-            .put("voice", prefs.voiceNow).put("recent", prefs.recent).put("handsFree", !tapped)
+            .put("voice", prefs.voiceNow).put("marvin", prefs.marvin).put("recent", prefs.recent).put("handsFree", !tapped)   // 1.39: one voice, so Marvin's manner is sent on its own
         if (nameRule) body.put("wakeName", prefs.wakeName)
         if (!tapped && lastNamed) body.put("named", true)
         if (!tapped && followUp) body.put("followUp", true)
