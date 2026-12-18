@@ -4,9 +4,9 @@ import android.content.Context
 import org.json.JSONArray
 
 // Everything the app remembers, in one place.
-// The one voice (1.39): the server's "Marvin, quick" stock voice, the
-// fastest to start (about 0.4 s).
-const val ONE_VOICE = "marvin_fast"
+// The one voice (1.39): a plain, neutral stock voice (Stewart, 18 Dec 2026:
+// "something close to yours is fine"), quick to start like Marvin, quick.
+const val ONE_VOICE = "eleven"
 
 class Prefs(ctx: Context) {
     private val p = ctx.applicationContext.getSharedPreferences("drive", Context.MODE_PRIVATE)
