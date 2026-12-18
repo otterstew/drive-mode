@@ -8,7 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
 
-// Stress, Body Battery, resting heart rate and HRV for Health (1.35); from 1.36 also heart rate,
+// Stress, Body Battery, resting heart rate and HRV for Health (1.35); from 1.38 workouts too; from 1.36 also heart rate,
 // sleep stages and stress through the day for the last 3 days. Garmin doesn't put
 // these in Health Connect, so they come from Garmin Connect's personal API with Stewart's
 // own key. Garmin refuses that API from cloud servers (since about 3 Dec 2026), so this
@@ -25,6 +25,8 @@ object Garmin {
     // 1.36: heart rate, sleep and stress through the day, for the last few days only (older days
     // are already with Health). One call per kind per day, so 9 calls a send.
     private const val DETAIL_DAYS = 3L
+    // 1.38: full workout records for the last 2 days only (one call each); older ones are with Health.
+    private const val ACTIVITY_DAYS = 2L
 
     fun ready(ctx: Context) = Prefs(ctx).garminKey.isNotBlank() && Prefs(ctx).healthKey.isNotBlank()
 
@@ -105,6 +107,25 @@ object Garmin {
             if (day.length() > 0) detail.put(d.toString(), day)
         }
         if (detail.length() > 0) body.put("detail", detail)
+        // 1.38: workouts with Garmin's own figures (distance, heart rate, temperature, laps, sets),
+        // which Health Connect leaves out. The list for the week, and each one's full record for
+        // the last ACTIVITY_DAYS days. Forwarded untouched like the rest.
+        val (listCode, list) = get(t, "/activitylist-service/activities/search/activities?start=0&limit=30&startDate=$from&endDate=$to")
+        codes += listCode
+        if (list is org.json.JSONArray) {
+            body.put("activities", list)
+            val full = JSONObject()
+            val recent = to.minusDays(ACTIVITY_DAYS - 1).toString()
+            for (i in 0 until list.length()) {
+                val a = list.optJSONObject(i) ?: continue
+                val id = a.optLong("activityId"); if (id <= 0) continue
+                if (a.optString("startTimeLocal").take(10) < recent) continue
+                val (code, json) = get(t, "/activity-service/activity/$id")
+                codes += code
+                if (json != null) full.put(id.toString(), json)
+            }
+            if (full.length() > 0) body.put("activity_detail", full)
+        }
         if (body.length() <= 2) throw Exception("Garmin sent nothing back (" + codes.joinToString() + ").")
         val answer = JSONObject(post(prefs.healthKey, body))
         prefs.garminSentAt = System.currentTimeMillis()

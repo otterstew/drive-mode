@@ -168,8 +168,8 @@ class SettingsActivity : Activity() {
                 // permission box, which used to keep this row from ever showing Done.
                 val allowed = Steps.READ in granted
                 step("Allow steps", allowed, "Reads your daily step totals. Tap, then allow Steps for Murmur.") { askSteps() }
-                if (allowed && bg) step("Every few hours", Steps.BACKGROUND in granted,
-                    "Optional. Sends steps without opening Murmur. Tap, then turn on “Access data in the background”.") { openHealthConnect() }
+                if (allowed && bg) step("Every hour", Steps.BACKGROUND in granted,
+                    "Sends steps, workouts and sleep every hour without opening Murmur. Tap, then in Health Connect → Murmur turn on “Access data in the background”.") { openHealthConnect() }
                 // Workouts (1.11): iFit's and the Garmin watch's exercise sessions, for Health's Move ring.
                 if (allowed) step("Allow workouts", Steps.EXERCISE in granted,
                     "Sends your workouts (Garmin and iFit) to Health. Tap, then allow Exercise for Murmur.") { askSteps() }
