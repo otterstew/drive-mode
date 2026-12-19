@@ -67,6 +67,11 @@ class Prefs(ctx: Context) {
         set(v) = put("history", v.toString())
     var sessionStarted: String get() = str("started", ""); set(v) = put("started", v)
     var lastAt: Long get() = p.getLong("lastAt", 0); set(v) = p.edit().putLong("lastAt", v).apply()
+    // Writing out classes on the phone (1.42): his yes to the speech model, and recordings still to do.
+    var classText: Boolean get() = p.getBoolean("classText", false); set(v) = p.edit().putBoolean("classText", v).apply()
+    var classQueue: JSONArray
+        get() = runCatching { JSONArray(str("classQueue", "[]")) }.getOrDefault(JSONArray())
+        set(v) = put("classQueue", v.toString())
     // Conversations whose notes couldn't be saved yet (no signal); retried later.
     var pending: JSONArray
         get() = runCatching { JSONArray(str("pending", "[]")) }.getOrDefault(JSONArray())

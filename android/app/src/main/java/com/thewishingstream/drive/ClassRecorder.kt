@@ -51,6 +51,7 @@ class ClassRecorder : Service() {
         private const val CHANNEL = "class"
         private const val ID = 7
         private const val SAMPLE_MS = 10_000L
+        fun iso(ms: Long): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.UK).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(ms))
     }
 
     private var rec: MediaRecorder? = null
@@ -127,7 +128,11 @@ class ClassRecorder : Service() {
         runCatching { pfd?.close() }
         audioUri?.let { markDone(it) }
         writeLog(ended, ok = true)
+        val audio = audioUri
         cleanUp()
+        // Written out on the phone (1.42), once he has said yes to the speech model.
+        audio?.let { ClassText.add(this, it, name, startedAt) }
+        ClassText.run(this)
     }
 
     private fun cleanUp() {
@@ -169,7 +174,6 @@ class ClassRecorder : Service() {
     }
 
     private fun stamp(ms: Long) = SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.UK).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(ms))
-    private fun iso(ms: Long) = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.UK).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(ms))
 
     private fun notification(): Notification {
         val nm = getSystemService(NotificationManager::class.java)

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- "Marvin, call Trisha" (1.17) -->
@@ -15,6 +16,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- 1.42: writing out a recorded class can take longer than a background job is allowed. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Lets it open Google Maps while Spotify or Maps is in front. -->
@@ -116,6 +119,12 @@
             android:name=".ClassRecorder"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+        <!-- 1.42: WorkManager's own service, which runs ClassText. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
         <!-- 1.24: reads WhatsApp and text notifications aloud while listening, and replies through them. -->
         <service
             android:name=".MessageWatcher"
