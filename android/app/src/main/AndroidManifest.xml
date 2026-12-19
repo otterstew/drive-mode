@@ -111,6 +111,11 @@
             android:name=".DriveService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+        <!-- 1.41: records an iFit class through the mic, for Health. -->
+        <service
+            android:name=".ClassRecorder"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         <!-- 1.24: reads WhatsApp and text notifications aloud while listening, and replies through them. -->
         <service
             android:name=".MessageWatcher"

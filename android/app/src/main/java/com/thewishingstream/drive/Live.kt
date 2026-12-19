@@ -25,6 +25,8 @@ object Live {
         android.util.Log.d("DriveMode", "state $s" + if (waiting) " (waiting for name)" else "")
         main.post { listeners.forEach { it() } }
     }
+    // Something else on the screen changed (the class recorder, 1.41).
+    fun changed() { main.post { listeners.forEach { it() } } }
     fun listen(l: () -> Unit) { listeners.add(l) }
     fun unlisten(l: () -> Unit) { listeners.remove(l) }
 }
