@@ -58,6 +58,18 @@ class MainActivity : Activity() {
         }
         ClassRecorder.start(this)
         Toast.makeText(this, "Recording. Start your class; keep the phone in the room.", Toast.LENGTH_LONG).show()
+        offerClassText()
+    }
+    // Asked while it records, so it never holds up the class. Until he says yes
+    // it asks again next time; recordings made meanwhile wait in the queue.
+    private fun offerClassText() {
+        if (Prefs(this).classText) return
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Write out your classes?")
+            .setMessage("Murmur can turn each class into text on this phone. The sound never leaves it.\n\nIt needs one free download of about 160 MB, on Wi-Fi. It\u2019s recording already, so you can start your class.")
+            .setPositiveButton("Download") { _, _ -> Prefs(this).classText = true; ClassText.run(this) }
+            .setNegativeButton("Not now", null)
+            .show()
     }
 
     private fun pocketOn() = Prefs(this).listenMins == 0L

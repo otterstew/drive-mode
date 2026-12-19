@@ -144,6 +144,10 @@ class DriveService : Service() {
                 while (i < pcm.size) { val n = minOf(FRAME, pcm.size - i); mic?.inject(pcm.copyOfRange(i, i + n)); i += n; Thread.sleep(64) }
                 android.util.Log.d("DriveMode", "inject end ${System.currentTimeMillis()}")
             }.start()
+            // Debug builds only: write out a class recording in filesDir several ways, to compare (1.42).
+            "classtest" -> if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) Thread {
+                ClassText.compare(this, File(filesDir, intent.getStringExtra("file") ?: "class.m4a"))
+            }.start()
             // Debug builds only: run the phone's wake word over a WAV file and log what it heard.
             "waketest" -> if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) Thread {
                 val until = System.currentTimeMillis() + 60_000
