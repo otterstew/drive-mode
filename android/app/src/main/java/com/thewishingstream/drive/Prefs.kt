@@ -36,8 +36,12 @@ class Prefs(ctx: Context) {
     val voiceNow: String get() = ONE_VOICE
     // Only the fallback when the live stream can't open (1.39: no longer a setting).
     val pauseMs: Long get() = 1200L
-    // How long it keeps listening for its name after the last thing said to it. 0: until stopped.
-    var listenMins: Long get() = p.getLong("listenMins", 30); set(v) = p.edit().putLong("listenMins", v).apply()
+    // Pocket mode: go on listening for its name after "I'm done". It used to be
+    // listenMins = 0, "until I stop it"; since 1.44 the two limits below always apply.
+    var pocket: Boolean get() = p.getBoolean("pocket", p.getLong("listenMins", 30) == 0L); set(v) = p.edit().putBoolean("pocket", v).apply()
+    // When listening stops by itself (1.44): minutes without him talking to it, and minutes in all.
+    var quietMins: Long get() = p.getLong("quietMins", if (p.getLong("listenMins", 30) == 5L) 5 else ListenLimit.QUIET_MINS); set(v) = p.edit().putLong("quietMins", v).apply()
+    var totalMins: Long get() = p.getLong("totalMins", ListenLimit.TOTAL_MINS); set(v) = p.edit().putLong("totalMins", v).apply()
     // How it hears him (1.33): "stream" = live to Deepgram Flux, which decides
     // when he's finished; "pause" = the old way, a clip after a set pause.
     // 1.39: always live; the old way is only the fallback when the stream fails.
@@ -51,6 +55,8 @@ class Prefs(ctx: Context) {
     var garminKey: String get() = str("garminKey", ""); set(v) { put("garminKey", v.trim()); put("garminToken", "") }
     var garminToken: String get() = str("garminToken", ""); set(v) = put("garminToken", v)
     var garminTokenUntil: Long get() = p.getLong("garminTokenUntil", 0); set(v) = p.edit().putLong("garminTokenUntil", v).apply()
+    // The last day (YYYY-MM-DD) Health has kept in full (1.43); blank until the first older days have gone.
+    var garminKeptTo: String get() = str("garminKeptTo", ""); set(v) = put("garminKeptTo", v)
     var garminSentAt: Long get() = p.getLong("garminSentAt", 0); set(v) = p.edit().putLong("garminSentAt", v).apply()
 
     var spotifyClientId: String get() = str("spClient", ""); set(v) = put("spClient", v.trim())
@@ -67,6 +73,11 @@ class Prefs(ctx: Context) {
         set(v) = put("history", v.toString())
     var sessionStarted: String get() = str("started", ""); set(v) = put("started", v)
     var lastAt: Long get() = p.getLong("lastAt", 0); set(v) = p.edit().putLong("lastAt", v).apply()
+    // Writing out classes on the phone (1.42): his yes to the speech model, and recordings still to do.
+    var classText: Boolean get() = p.getBoolean("classText", false); set(v) = p.edit().putBoolean("classText", v).apply()
+    var classQueue: JSONArray
+        get() = runCatching { JSONArray(str("classQueue", "[]")) }.getOrDefault(JSONArray())
+        set(v) = put("classQueue", v.toString())
     // Conversations whose notes couldn't be saved yet (no signal); retried later.
     var pending: JSONArray
         get() = runCatching { JSONArray(str("pending", "[]")) }.getOrDefault(JSONArray())

@@ -20,8 +20,9 @@ import android.widget.Toast
 // how to get it to stop listening"): a Stop listening button, and the spoken
 // way under it. At the top, a Pocket mode switch (Stewart, 11 Dec 2026: wanted
 // "until I stop it" on the front screen for a day with the phone locked in his
-// pocket): on = listen for its name until stopped, with Android's battery saver
-// told to leave it alone; off = back to 30 minutes. Nothing else has words.
+// pocket): on = start listening for its name, with Android's battery saver told
+// to leave it alone. It switches itself off when a listening limit is reached
+// (1.44, ListenLimit.kt). Nothing else has words.
 //   tap         talk (or send what it heard, or stop it talking)
 //   long press  settings
 // It opens Settings by itself until the key, the microphone and the other
@@ -31,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var stopHint: LinearLayout
     private lateinit var sayHint: TextView
     private lateinit var listenFor: TextView
+    private lateinit var classBtn: TextView
     private val redraw = { orb.invalidate(); showStop() }
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
@@ -39,21 +41,51 @@ class MainActivity : Activity() {
         stopHint.visibility = if (Live.state == State.IDLE) View.GONE else View.VISIBLE
         sayHint.text = "or say \u201C" + Prefs(this).wakeName + ", stop listening\u201D"
         showListenFor()
+        showClass()
     }
 
-    private fun pocketOn() = Prefs(this).listenMins == 0L
+    // Class recorder (1.41): one tap before an iFit class, one after.
+    private fun showClass() {
+        val on = ClassRecorder.recordingSince != 0L
+        classBtn.text = if (on) "Recording class \u2022 tap to stop" else "Record a class"
+        classBtn.setTextColor(getColor(if (on) R.color.on_accent else R.color.ink2))
+        (classBtn.background as GradientDrawable).setColor(getColor(if (on) R.color.accent else R.color.surface2))
+        classBtn.contentDescription = if (on) "Recording a class. Tap to stop and save it." else "Record a class through the microphone"
+    }
+    private fun toggleClass() {
+        if (ClassRecorder.recordingSince != 0L) { ClassRecorder.stop(this); Toast.makeText(this, "Saved in Download/Murmur", Toast.LENGTH_LONG).show(); return }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2); return
+        }
+        ClassRecorder.start(this)
+        Toast.makeText(this, "Recording. Start your class; keep the phone in the room.", Toast.LENGTH_LONG).show()
+        offerClassText()
+    }
+    // Asked while it records, so it never holds up the class. Until he says yes
+    // it asks again next time; recordings made meanwhile wait in the queue.
+    private fun offerClassText() {
+        if (Prefs(this).classText) return
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Write out your classes?")
+            .setMessage("Murmur can turn each class into text on this phone. The sound never leaves it.\n\nIt needs one free download of about 160 MB, on Wi-Fi. It\u2019s recording already, so you can start your class.")
+            .setPositiveButton("Download") { _, _ -> Prefs(this).classText = true; ClassText.run(this) }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun pocketOn() = Prefs(this).pocket
     private fun showListenFor() {
         val on = pocketOn()
         listenFor.text = if (on) "Pocket mode: on" else "Pocket mode: off"
         listenFor.setTextColor(getColor(if (on) R.color.on_accent else R.color.ink2))
         (listenFor.background as GradientDrawable).setColor(getColor(if (on) R.color.accent else R.color.surface2))
-        listenFor.contentDescription = if (on) "Pocket mode is on: listening for its name until you stop it. Tap to turn off."
+        listenFor.contentDescription = if (on) "Pocket mode is on: listening for its name. Tap to turn off."
             else "Pocket mode is off. Tap to keep listening for its name with the phone locked."
     }
     private fun togglePocket() {
         val p = Prefs(this)
-        if (pocketOn()) { p.listenMins = 30; showListenFor(); return }
-        p.listenMins = 0; showListenFor()
+        if (pocketOn()) { p.pocket = false; showListenFor(); return }
+        p.pocket = true; showListenFor()
         // Start listening for the name straight away (Stewart, 11 Dec: "if I'm
         // pressing hands-free mode, surely I'm asking for the microphone to be
         // turned on"). Before the battery dialog: Android won't let the mic
@@ -95,6 +127,13 @@ class MainActivity : Activity() {
             isClickable = true; isFocusable = true
             setOnClickListener { togglePocket() }
         }
+        classBtn = TextView(this).apply {
+            textSize = 14f; typeface = semibold; setTextColor(getColor(R.color.ink2))
+            gravity = Gravity.CENTER; minHeight = dp(44); setPadding(dp(18), 0, dp(18), 0)
+            background = GradientDrawable().apply { setColor(getColor(R.color.surface2)); cornerRadius = dp(22).toFloat() }
+            isClickable = true; isFocusable = true
+            setOnClickListener { toggleClass() }
+        }
         stopHint = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             addView(stop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -104,6 +143,8 @@ class MainActivity : Activity() {
             addView(orb)
             addView(listenFor, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(20) })
+            addView(classBtn, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(74) })
             addView(stopHint, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(40) })
         }.padForSystemBars())
@@ -174,6 +215,7 @@ class MainActivity : Activity() {
     @Deprecated("Activity API")
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
-        if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) DriveService.tap(this)
+        if (results.firstOrNull() != PackageManager.PERMISSION_GRANTED) return
+        if (code == 2) toggleClass() else DriveService.tap(this)
     }
 }

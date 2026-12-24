@@ -53,3 +53,22 @@ Health reads them, so a shape change is a server fix. Nine more calls a send.
 1.37: `dailyStress` isn't part of Garmin's personal API (refused on the first 1.36 send, 17 Dec 2026), so stress
 through the day isn't available. Body Battery comes instead from `bodyBattery/reports/daily` for that one day with
 `chunks=96` (15-minute readings), forwarded as `battery`.
+
+## Everything Garmin offers, for Health (1.43)
+
+Health now keeps every day's answers for good, so each send also asks for HRV through the night, blood oxygen and fitness age
+(last 3 days), VO2 max, workouts Garmin noticed by itself and heart rate zones, and the original file of every workout
+from the last 2 days (was outdoor swims, walks and runs only). These new kinds are optional: if Garmin refuses or drops
+one, the rest still goes. `asked` tells Health the answer code for each kind.
+
+Older days are caught up after the normal send: from 17 Dec 2026, 3 days at a time and at most 4 sends an hour, with
+`catch_up: true`. `garminKeptTo` remembers how far it got, so a phone that was off for a week fills its own gap. It
+waits while Health answers without `kept` (the older server), and stops for the hour when Garmin says 429.
+
+## Listening limits (1.44)
+
+Listening for the name always stops by itself: 20 minutes after Stewart last talked to it, or an hour after he
+started or last tapped it (`ListenLimit.kt`; both can be changed in Settings → Listening). Overheard speech doesn't
+count as talking to it. The hour waits up to 10 more minutes for a conversation or dictation to finish. The mic
+closes, Pocket mode switches off, and the notification says so and keeps its Talk button. Each stop is logged as
+`listen-limit` with `why` (`quiet` or `total`).
