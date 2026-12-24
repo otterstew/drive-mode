@@ -83,7 +83,12 @@ class DriveService : Service() {
     @Volatile private var switchToTapped = false
     @Volatile private var hush = false
     @Volatile private var interrupted = false   // tapped while it was talking: listen to him next
-    private var addressedAt = 0L
+    // The listening limits (1.44, ListenLimit.kt): when he last talked to it,
+    // and when he started it or last tapped it.
+    @Volatile private var addressedAt = 0L
+    @Volatile private var startedAt = 0L
+    private fun startClock() { startedAt = System.currentTimeMillis(); addressedAt = startedAt }
+    private var ended = false   // "I'm done": without Pocket mode, wait for a tap
     // Conversation mode (1.27, Stewart 11 Dec 2026: "keep listening for a
     // follow-up without needing Marvin again"): speech that starts within
     // FOLLOW_MS of its reply needs no name. pendingPrefix holds the first half
@@ -126,7 +131,7 @@ class DriveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             STOP -> { shutDown(); return START_NOT_STICKY }
-            LISTEN -> if (!running) begin(handsFree = true) else if (Live.state == State.IDLE) { startHandsFree = true; taps.offer(true) }
+            LISTEN -> if (!running) begin(handsFree = true) else { startClock(); if (Live.state == State.IDLE) { startHandsFree = true; taps.offer(true) } }
             // Debug builds only: hear a WAV file instead of the microphone (for testing on the emulator).
             "test" -> if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
                 testWav = File(filesDir, intent.getStringExtra("wav") ?: "test.wav").readBytes() to intent.getBooleanExtra("tapped", true)
@@ -179,7 +184,7 @@ class DriveService : Service() {
         else startForeground(1, n)
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "drive:listening").apply { acquire(12 * 60 * 60 * 1000L) }   // 12 h: a working day in his pocket (11 Dec 2026)
         running = true
-        addressedAt = System.currentTimeMillis()
+        startClock()
         Spotify.warmUp(this)
         Filler.prepare(this, prefs.key, prefs.voiceNow)
         worker = Thread({ runCatching { retryPending() }; loop(tapped = !handsFree) }, "drive").also { it.start() }
@@ -187,6 +192,7 @@ class DriveService : Service() {
 
     // A tap means "I want to talk", whatever it was doing.
     private fun onTap() {
+        startClock()
         when (Live.state) {
             State.IDLE -> taps.offer(true)
             State.LISTENING -> if (Live.waitingForName) switchToTapped = true else sendNow = true
@@ -217,9 +223,17 @@ class DriveService : Service() {
         var nextTapped = tapped
         while (running) {
             if (!nextTapped && !listeningForName()) {
+                // Stopped part-way through a dictation: answer what he said so far.
+                if (dictating && pendingPrefix.isNotBlank()) {
+                    try { turn("", false) } catch (e: Api.Locked) { locked(); break } catch (e: Exception) { Chime.problem() }
+                    if (!running) break
+                }
+                dictating = false
                 closeMic()
                 Live.set(State.IDLE)
+                notify(listening = false)
                 if (!waitForTap()) break
+                notify(listening = true)
                 nextTapped = !startHandsFree; startHandsFree = false
                 continue
             }
@@ -262,8 +276,13 @@ class DriveService : Service() {
 
     private fun listeningForName(): Boolean {
         if (prefs.afterAnswer == "tap") return false
-        val mins = prefs.listenMins
-        return mins == 0L || System.currentTimeMillis() - addressedAt < mins * 60_000
+        if (ended && !prefs.pocket) return false
+        val now = System.currentTimeMillis()
+        val midTalk = dictating || now - replyEndAt < 15_000
+        val why = ListenLimit.reached(now, startedAt, addressedAt, prefs.quietMins, prefs.totalMins, midTalk) ?: return true
+        prefs.pocket = false   // so the screen doesn't say it's on; one tap starts it again
+        Api.log(prefs.key, JSONObject().put("event", "listen-limit").put("why", why).put("mins", (now - startedAt) / 60_000))
+        return false
     }
 
     private fun finishIfQuiet() {
@@ -511,11 +530,13 @@ class DriveService : Service() {
         if (r.optBoolean("incomplete")) {
             // He paused mid-sentence: keep listening for the rest, no name needed.
             pendingPrefix = heard; replyEndAt = System.currentTimeMillis()
+            if (dictating) addressedAt = replyEndAt   // dictating is talking to it
             if (!dictating) Api.log(prefs.key, JSONObject().put("event", "incomplete").put("heard", heard))
             return
         }
         if (r.optBoolean("ignored")) { pendingPrefix = keptPrefix; Api.log(prefs.key, JSONObject().put("event", "ignored").put("heard", heard)); return }
         dictating = false
+        ended = false
 
         addressedAt = System.currentTimeMillis()
         val say = r.optString("say")
@@ -573,8 +594,8 @@ class DriveService : Service() {
         // "Jarvis, stop listening" (9 Dec 2026): the mic goes off completely,
         // as if he'd tapped Stop in the notification. The notes are written up.
         replyEndAt = System.currentTimeMillis()
-        if (r.optBoolean("stop")) { addressedAt = 0; replyEndAt = 0; shutDown(); return }
-        if (r.optBoolean("end")) { addressedAt = 0; replyEndAt = 0; Live.set(State.IDLE); finishSession() }
+        if (r.optBoolean("stop")) { replyEndAt = 0; shutDown(); return }
+        if (r.optBoolean("end")) { ended = true; replyEndAt = 0; Live.set(State.IDLE); finishSession() }
     }
 
     // ---------------- Messages (1.24) ----------------
@@ -978,7 +999,10 @@ class DriveService : Service() {
 
     // ---------------- Notification (needed to listen in the background) ----------------
 
-    private fun notification(): Notification {
+    // Says whether the mic is on (1.44); "Talk" stays there to start it again.
+    private fun notify(listening: Boolean) { if (running) getSystemService(NotificationManager::class.java).notify(1, notification(listening)) }
+
+    private fun notification(listening: Boolean = true): Notification {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("drive", "Listening", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -988,8 +1012,8 @@ class DriveService : Service() {
         return Notification.Builder(this, "drive")
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(getColor(R.color.accent))
-            .setContentTitle("Murmur is listening")
-            .setContentText("Say “${prefs.wakeName}”, or tap to open")
+            .setContentTitle(if (listening) "Murmur is listening" else "Murmur has stopped listening")
+            .setContentText(if (listening) "Say “${prefs.wakeName}”, or tap to open" else "Tap Talk to start again")
             .setContentIntent(open)
             .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)

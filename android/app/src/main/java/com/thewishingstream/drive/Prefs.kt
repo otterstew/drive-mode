@@ -36,8 +36,12 @@ class Prefs(ctx: Context) {
     val voiceNow: String get() = ONE_VOICE
     // Only the fallback when the live stream can't open (1.39: no longer a setting).
     val pauseMs: Long get() = 1200L
-    // How long it keeps listening for its name after the last thing said to it. 0: until stopped.
-    var listenMins: Long get() = p.getLong("listenMins", 30); set(v) = p.edit().putLong("listenMins", v).apply()
+    // Pocket mode: go on listening for its name after "I'm done". It used to be
+    // listenMins = 0, "until I stop it"; since 1.44 the two limits below always apply.
+    var pocket: Boolean get() = p.getBoolean("pocket", p.getLong("listenMins", 30) == 0L); set(v) = p.edit().putBoolean("pocket", v).apply()
+    // When listening stops by itself (1.44): minutes without him talking to it, and minutes in all.
+    var quietMins: Long get() = p.getLong("quietMins", if (p.getLong("listenMins", 30) == 5L) 5 else ListenLimit.QUIET_MINS); set(v) = p.edit().putLong("quietMins", v).apply()
+    var totalMins: Long get() = p.getLong("totalMins", ListenLimit.TOTAL_MINS); set(v) = p.edit().putLong("totalMins", v).apply()
     // How it hears him (1.33): "stream" = live to Deepgram Flux, which decides
     // when he's finished; "pause" = the old way, a clip after a set pause.
     // 1.39: always live; the old way is only the fallback when the stream fails.

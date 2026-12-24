@@ -20,8 +20,9 @@ import android.widget.Toast
 // how to get it to stop listening"): a Stop listening button, and the spoken
 // way under it. At the top, a Pocket mode switch (Stewart, 11 Dec 2026: wanted
 // "until I stop it" on the front screen for a day with the phone locked in his
-// pocket): on = listen for its name until stopped, with Android's battery saver
-// told to leave it alone; off = back to 30 minutes. Nothing else has words.
+// pocket): on = start listening for its name, with Android's battery saver told
+// to leave it alone. It switches itself off when a listening limit is reached
+// (1.44, ListenLimit.kt). Nothing else has words.
 //   tap         talk (or send what it heard, or stop it talking)
 //   long press  settings
 // It opens Settings by itself until the key, the microphone and the other
@@ -72,19 +73,19 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun pocketOn() = Prefs(this).listenMins == 0L
+    private fun pocketOn() = Prefs(this).pocket
     private fun showListenFor() {
         val on = pocketOn()
         listenFor.text = if (on) "Pocket mode: on" else "Pocket mode: off"
         listenFor.setTextColor(getColor(if (on) R.color.on_accent else R.color.ink2))
         (listenFor.background as GradientDrawable).setColor(getColor(if (on) R.color.accent else R.color.surface2))
-        listenFor.contentDescription = if (on) "Pocket mode is on: listening for its name until you stop it. Tap to turn off."
+        listenFor.contentDescription = if (on) "Pocket mode is on: listening for its name. Tap to turn off."
             else "Pocket mode is off. Tap to keep listening for its name with the phone locked."
     }
     private fun togglePocket() {
         val p = Prefs(this)
-        if (pocketOn()) { p.listenMins = 30; showListenFor(); return }
-        p.listenMins = 0; showListenFor()
+        if (pocketOn()) { p.pocket = false; showListenFor(); return }
+        p.pocket = true; showListenFor()
         // Start listening for the name straight away (Stewart, 11 Dec: "if I'm
         // pressing hands-free mode, surely I'm asking for the microphone to be
         // turned on"). Before the battery dialog: Android won't let the mic
