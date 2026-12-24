@@ -107,8 +107,11 @@ class SettingsActivity : Activity() {
         heading("Listening", 22)
         label("Its name")
         field(prefs.wakeName) { prefs.wakeName = it }
-        label("Listen for its name for")
-        choice(listOf("5" to "5 minutes", "30" to "30 minutes", "0" to "Until I stop it"), prefs.listenMins.toString()) { prefs.listenMins = it.toLong() }
+        // 1.44 (Stewart, 24 Dec 2026): no "until I stop it"; he left it on for a day.
+        label("Stop listening if you haven\u2019t talked to it for")
+        choice(listOf("5" to "5 minutes", "20" to "20 minutes", "40" to "40 minutes"), prefs.quietMins.toString()) { prefs.quietMins = it.toLong() }
+        label("Stop listening anyway after")
+        choice(listOf("30" to "30 minutes", "60" to "1 hour", "120" to "2 hours"), prefs.totalMins.toString()) { prefs.totalMins = it.toLong() }
         // 1.39 (Stewart, 18 Dec 2026: "functionality over anything else",
         // clean up Settings): it always listens live for its name, and has
         // one voice. The choices that were here are fixed in Prefs.

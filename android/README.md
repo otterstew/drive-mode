@@ -64,3 +64,11 @@ one, the rest still goes. `asked` tells Health the answer code for each kind.
 Older days are caught up after the normal send: from 17 Dec 2026, 3 days at a time and at most 4 sends an hour, with
 `catch_up: true`. `garminKeptTo` remembers how far it got, so a phone that was off for a week fills its own gap. It
 waits while Health answers without `kept` (the older server), and stops for the hour when Garmin says 429.
+
+## Listening limits (1.44)
+
+Listening for the name always stops by itself: 20 minutes after Stewart last talked to it, or an hour after he
+started or last tapped it (`ListenLimit.kt`; both can be changed in Settings → Listening). Overheard speech doesn't
+count as talking to it. The hour waits up to 10 more minutes for a conversation or dictation to finish. The mic
+closes, Pocket mode switches off, and the notification says so and keeps its Talk button. Each stop is logged as
+`listen-limit` with `why` (`quiet` or `total`).
