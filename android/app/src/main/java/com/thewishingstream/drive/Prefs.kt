@@ -51,6 +51,8 @@ class Prefs(ctx: Context) {
     var garminKey: String get() = str("garminKey", ""); set(v) { put("garminKey", v.trim()); put("garminToken", "") }
     var garminToken: String get() = str("garminToken", ""); set(v) = put("garminToken", v)
     var garminTokenUntil: Long get() = p.getLong("garminTokenUntil", 0); set(v) = p.edit().putLong("garminTokenUntil", v).apply()
+    // The last day (YYYY-MM-DD) Health has kept in full (1.43); blank until the first older days have gone.
+    var garminKeptTo: String get() = str("garminKeptTo", ""); set(v) = put("garminKeptTo", v)
     var garminSentAt: Long get() = p.getLong("garminSentAt", 0); set(v) = p.edit().putLong("garminSentAt", v).apply()
 
     var spotifyClientId: String get() = str("spClient", ""); set(v) = put("spClient", v.trim())
