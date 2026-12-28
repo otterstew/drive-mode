@@ -160,6 +160,7 @@ class MainActivity : Activity() {
         Live.listen(redraw); orb.invalidate(); showStop()
         if (!SettingsActivity.ready(this)) startActivity(Intent(this, SettingsActivity::class.java))
         Steps.syncSoon(this)
+        ClassSend.run(this)   // a class still waiting for Health (1.45)
     }
 
     override fun onPause() { Live.screenVisible = false; Live.unlisten(redraw); super.onPause() }
@@ -193,6 +194,7 @@ class MainActivity : Activity() {
             "health" -> uri.getQueryParameter("k")?.takeIf { it.isNotBlank() }?.let {
                 Prefs(this).healthKey = it
                 Steps.schedule(this)
+                ClassSend.run(this)
                 Toast.makeText(this, "Health key saved. Allow steps in Settings.", Toast.LENGTH_LONG).show()
                 startActivity(Intent(this, SettingsActivity::class.java))
             }
