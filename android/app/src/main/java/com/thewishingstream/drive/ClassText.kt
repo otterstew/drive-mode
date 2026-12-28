@@ -204,6 +204,9 @@ object ClassText {
         for (i in 0 until lines.length()) lines.getJSONObject(i).let { out.append("[${clock(it.getDouble("s"))} - ${clock(it.getDouble("e"))}] ${it.getString("t")}\n") }
         if (lines.length() == 0) out.append("No speech was heard in this recording.\n")
         val file = save(ctx, "$name.txt", out.toString())
+        // Health gets the words too (1.45), to pick out the sections. The end is where the sound ran out.
+        val start = job.getLong("start")
+        if (lines.length() > 0) ClassSend.add(ctx, name, start, start + (lastSample(keep) * 1000L / RATE), out.toString())
         done(ctx, name)
         android.util.Log.i(TAG, "$name written out in ${System.currentTimeMillis() - t0} ms, ${lines.length()} lines")
         val open = PendingIntent.getActivity(ctx, 12, Intent(Intent.ACTION_VIEW).setDataAndType(file, "text/plain").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -211,6 +214,8 @@ object ClassText {
             .setContentText("Saved in Download/Murmur. Tap to read it.").setContentIntent(open).setAutoCancel(true).build())
         return true
     }
+
+    private fun lastSample(keep: File) = runCatching { JSONObject(keep.readText()).optLong("samples") }.getOrNull() ?: 0L
 
     private fun clock(s: Double) = "%d:%02d".format(s.toInt() / 60, s.toInt() % 60)
 
